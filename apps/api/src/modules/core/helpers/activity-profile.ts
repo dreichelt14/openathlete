@@ -133,7 +133,7 @@ function outputBins(
 
 /** Time-weighted mean of a series between two moments */
 function meanBetween(
-  values: number[],
+  values: (number | null)[],
   time: number[],
   from: number,
   to: number,
@@ -141,10 +141,12 @@ function meanBetween(
   let sum = 0;
   let weight = 0;
   for (let i = 0; i < Math.min(values.length, time.length) - 1; i++) {
-    if (time[i] < from || time[i] >= to || !(values[i] > 0)) continue;
+    const value = values[i];
+    if (time[i] < from || time[i] >= to || value === null || !(value > 0))
+      continue;
     const seconds = time[i + 1] - time[i];
     if (!(seconds > 0)) continue;
-    sum += values[i] * seconds;
+    sum += value * seconds;
     weight += seconds;
   }
   return weight > 0 ? sum / weight : null;
@@ -153,7 +155,7 @@ function meanBetween(
 /** How much a series moved from the first third of an outing to the last */
 function drift(
   kind: ActivityProfileKind,
-  values: number[] | undefined,
+  values: (number | null)[] | undefined,
   time: number[],
   /** -1 when a drop is what degrades, as for speed */
   sign: 1 | -1,
@@ -175,7 +177,7 @@ export function activityProfile(
   stream: ActivityStream,
   sport: string,
 ): ProfileBin[] {
-  const { time, gap, watts, heartrate } = stream;
+  const { time, gap, watts, heartrate, stanceTime } = stream;
   const running = RUNNING.has(sport);
   const cycling = supportsCyclingAnalysis(sport, 'profile');
   if (!running && !cycling && !CLIMBING.has(sport)) return [];
@@ -218,6 +220,9 @@ export function activityProfile(
     ...(time?.length && (running || cycling)
       ? [
           ...(running ? drift('DRIFT_PACE', gap, time, -1) : []),
+          ...(running
+            ? drift('DRIFT_GROUND_CONTACT', stanceTime, time, 1)
+            : []),
           ...(riding ? drift('DRIFT_POWER', watts, time, -1) : []),
           ...drift('DRIFT_HEARTRATE', heartrate, time, 1),
         ]

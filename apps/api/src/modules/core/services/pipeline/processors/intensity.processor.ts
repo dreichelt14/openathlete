@@ -17,7 +17,8 @@ import { ActivityPipelineContext, ActivityProcessor } from '../types';
 // 6: include virtual cycling in the shared cycling analysis policy.
 // 7: heart rate by speed and power on the flat stretches of a run, for the
 // training check
-export const INTENSITY_VERSION = 7;
+// 8: ground contact time drift on runs
+export const INTENSITY_VERSION = 8;
 
 /** Reads the recording once, so statistics never have to. */
 @Injectable()

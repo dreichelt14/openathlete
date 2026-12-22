@@ -575,7 +575,9 @@ export class StatisticsService {
       FROM activity_profile_bin p
       JOIN event_activity a ON a.event_activity_id = p.event_activity_id
       JOIN event e ON e.event_id = a.event_id
-      WHERE p.kind IN ('DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE')
+      WHERE p.kind IN (
+        'DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE', 'DRIFT_GROUND_CONTACT'
+      )
         AND e.athlete_id = ${athleteId}
         AND e.type = 'ACTIVITY'
         AND e.start_date >= ${from}

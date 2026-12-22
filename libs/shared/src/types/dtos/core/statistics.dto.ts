@@ -403,14 +403,24 @@ export const statisticsDurabilitySchema = z.object({
   /** How much the output dropped and the heart rate rose, by outing length */
   series: z.array(
     z.object({
-      kind: z.enum(['DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE']),
+      kind: z.enum([
+        'DRIFT_PACE',
+        'DRIFT_POWER',
+        'DRIFT_HEARTRATE',
+        'DRIFT_GROUND_CONTACT',
+      ]),
       classes: z.array(quantilesSchema.extend({ fromHours: z.number() })),
     }),
   ),
   /** Every outing, for the cloud */
   outings: z.array(
     z.object({
-      kind: z.enum(['DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE']),
+      kind: z.enum([
+        'DRIFT_PACE',
+        'DRIFT_POWER',
+        'DRIFT_HEARTRATE',
+        'DRIFT_GROUND_CONTACT',
+      ]),
       hours: z.number(),
       percent: z.number(),
     }),
