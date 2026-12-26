@@ -80,4 +80,16 @@ describe('RoutingServiceClient', () => {
     );
     expect(JSON.stringify(checks)).not.toContain('my-secret-key');
   });
+
+  it('takes a 404 as no way found when planning, not as a broken key', async () => {
+    jest
+      .spyOn(axios, 'request')
+      .mockResolvedValue({ status: 404, headers: {}, data: {} });
+    const client = new RoutingServiceClient();
+
+    const { check } = await client.request('directions', {}, 'key');
+    expect(check.outcome).toBe('refused');
+    const [probe] = await client.check('key');
+    expect(probe.outcome).toBe('unavailable');
+  });
 });

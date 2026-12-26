@@ -154,6 +154,12 @@ export const routes = {
     gpx: '/coach-route/gpx',
     run: '/coach-route/run',
     runs: '/coach-route/runs',
+    planned: '/coach-route/planned',
+  },
+  routePlan: {
+    root: '/route-plan',
+    snap: '/route-plan/snap',
+    places: '/route-plan/places',
   },
   routingService: {
     root: '/routing-service',

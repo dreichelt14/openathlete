@@ -42,6 +42,7 @@ describe('RoutingServiceService (PostgreSQL)', () => {
   let userId: number;
   let otherId: number;
   const check = jest.fn<Promise<RoutingCheck[]>, [string]>();
+  const request = jest.fn();
 
   beforeAll(async () => {
     process.env.DATABASE_URL = databaseUrl;
@@ -49,7 +50,7 @@ describe('RoutingServiceService (PostgreSQL)', () => {
     await prisma.$connect();
     service = new RoutingServiceService(
       prisma,
-      { check } as unknown as RoutingServiceClient,
+      { check, request } as unknown as RoutingServiceClient,
       {
         get: () => 'pepper-at-least-32-characters-long-xx',
       } as unknown as ConfigService<never, true>,
@@ -58,6 +59,7 @@ describe('RoutingServiceService (PostgreSQL)', () => {
 
   beforeEach(async () => {
     check.mockReset();
+    request.mockReset();
     await prisma.$executeRawUnsafe('TRUNCATE TABLE "user" CASCADE');
     const create = (email: string) =>
       prisma.user.create({
@@ -155,5 +157,49 @@ describe('RoutingServiceService (PostgreSQL)', () => {
     await expect(service.requireKey(userId)).rejects.toThrow(
       'ROUTING_KEY_REQUIRED',
     );
+  });
+
+  it('keeps what is left after planning, for the kind asked only', async () => {
+    check.mockResolvedValue(checks('answered', 1999, TOMORROW));
+    await service.save(userId, 'secret-key-1234');
+    const [answered] = checks('answered', 1997, TOMORROW);
+    // Answered in another order than counted
+    request
+      .mockResolvedValueOnce({ check: answered, data: 'a' })
+      .mockResolvedValueOnce({
+        check: { ...answered, remaining: 1998 },
+        data: 'b',
+      });
+
+    expect(await service.ask(userId, 'directions', [{}, {}])).toEqual([
+      'a',
+      'b',
+    ]);
+
+    const { quotas } = await service.status(userId);
+    expect(quotas.map(({ remaining }) => remaining)).toEqual([
+      1997, 1999, 1999,
+    ]);
+    await expect(service.ask(otherId, 'directions', [{}])).rejects.toThrow(
+      'ROUTING_KEY_REQUIRED',
+    );
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells a used up day from a refused key and a missing way', async () => {
+    check.mockResolvedValue(checks('answered', 1999, TOMORROW));
+    await service.save(userId, 'secret-key-1234');
+    const ask = (outcome: RoutingCheck['outcome'], remaining?: number) => {
+      const [answer] = checks(outcome, remaining, TOMORROW);
+      request.mockResolvedValue({ check: answer, data: null });
+      return service.ask(userId, 'directions', [{}]);
+    };
+
+    await expect(ask('refused')).rejects.toThrow('ROUTING_NO_WAY');
+    await expect(ask('busy')).rejects.toThrow('ROUTING_TOO_FAST');
+    await expect(ask('exhausted', 0)).rejects.toThrow('ROUTING_DAY_USED_UP');
+    expect((await service.status(userId)).quotas[0].remaining).toBe(0);
+    await expect(ask('rejected')).rejects.toThrow('ROUTING_KEY_REQUIRED');
+    expect((await service.status(userId)).state).toBe('key_rejected');
   });
 });

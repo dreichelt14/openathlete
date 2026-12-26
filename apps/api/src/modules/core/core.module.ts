@@ -25,6 +25,7 @@ import { ManualFitImportController } from './controllers/manual-fit-import.contr
 import { MetricController } from './controllers/metric.controller';
 import { MonitoringViewController } from './controllers/monitoring-view.controller';
 import { RecordController } from './controllers/record.controller';
+import { RoutePlanController } from './controllers/route-plan.controller';
 import { RoutingServiceController } from './controllers/routing-service.controller';
 import { SleepNightController } from './controllers/sleep-night.controller';
 import { StatisticsController } from './controllers/statistics.controller';
@@ -81,6 +82,7 @@ import {
   WeatherProcessor,
 } from './services/pipeline/processors';
 import { RecordService } from './services/record.service';
+import { RoutePlanService } from './services/route-plan.service';
 import { RouteRunService } from './services/route-run.service';
 import { RoutingServiceClient } from './services/routing-service.client';
 import { RoutingServiceService } from './services/routing-service.service';
@@ -115,6 +117,7 @@ import { YearReviewService } from './services/year-review.service';
     TrainingRouteController,
     CoachRouteController,
     RoutingServiceController,
+    RoutePlanController,
     ActivityDuplicatesController,
     ActivityFeedbackController,
     EventController,
@@ -145,6 +148,7 @@ import { YearReviewService } from './services/year-review.service';
     CoachRouteService,
     RoutingServiceClient,
     RoutingServiceService,
+    RoutePlanService,
     StrengthSessionService,
     EventService,
     ActivityDuplicateService,

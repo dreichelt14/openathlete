@@ -28,10 +28,12 @@ import { Throttle } from '@nestjs/throttler';
 
 import {
   type CreateCoachRouteFromRunDto,
+  type CreatePlannedCoachRouteDto,
   type RenameCoachRouteDto,
   type RouteRunsQuery,
   type UploadCoachRouteDto,
   createCoachRouteFromRunDtoSchema,
+  createPlannedCoachRouteDtoSchema,
   renameCoachRouteDtoSchema,
   routeRunsQuerySchema,
   uploadCoachRouteDtoSchema,
@@ -140,6 +142,27 @@ export class CoachRouteController {
     dto: CreateCoachRouteFromRunDto,
   ) {
     return this.routes.createFromRun(user, dto);
+  }
+
+  @Post('planned')
+  @Throttle(RATE_LIMITS.activityFile)
+  @ApiOperation({
+    summary: 'Keep a route planned on the map',
+    description:
+      'The points of a route from `POST /route-plan`, up to 20,000. They are simplified; distance and elevation gain are worked out from them. Limited to 30 a minute.',
+  })
+  @ApiResponse({ status: 201, description: 'Kept' })
+  @ApiResponse({ status: 400, description: 'ROUTE_INVALID: it goes nowhere' })
+  @ApiResponse({
+    status: 409,
+    description: 'COACH_ROUTE_LIMIT: 500 routes already',
+  })
+  createPlanned(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(createPlannedCoachRouteDtoSchema))
+    dto: CreatePlannedCoachRouteDto,
+  ) {
+    return this.routes.createPlanned(user, dto);
   }
 
   @Patch(':id')

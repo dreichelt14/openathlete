@@ -492,4 +492,24 @@ describe('the route of a planned run (PostgreSQL)', () => {
     await events.deleteEvent(athlete, TRAINING_EVENT_ID);
     expect(await prisma.trainingRoute.count()).toBe(0);
   });
+
+  it('keeps a route planned on the map in the library of its owner', async () => {
+    const points = Array.from(
+      { length: 5 },
+      (_, i): [number, number, number] => [51 + i / 100, 13, 100 + i * 10],
+    );
+
+    const saved = await library.createPlanned(athlete, {
+      name: 'Along the river',
+      points,
+    });
+
+    expect(saved).toMatchObject({ name: 'Along the river', elevationGain: 40 });
+    expect(saved.distance).toBeCloseTo(4448, -2);
+    const row = await prisma.coachRoute.findFirstOrThrow({
+      where: { name: 'Along the river' },
+    });
+    expect(row.userId).toBe(DELETED_USER_ID);
+    expect(row.source).toContain('OpenStreetMap');
+  });
 });

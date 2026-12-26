@@ -1,8 +1,13 @@
+import type { AxiosRequestConfig } from 'axios';
+
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -13,6 +18,7 @@ import {
   ROUTING_USES,
   type RoutingQuota,
   type RoutingServiceStatusDto,
+  type RoutingUse,
   routingQuotaSchema,
 } from '@openathlete/shared';
 
@@ -141,6 +147,83 @@ export class RoutingServiceService {
       throw new ForbiddenException(ROUTING_ERROR.keyRequired);
     }
     return this.cipher.decrypt(credential.encryptedApiKey);
+  }
+
+  /**
+   * Asks the service on the user's key, and keeps what the answers say is
+   * left. The parts of one job go out together.
+   */
+  async ask(
+    userId: number,
+    use: RoutingUse,
+    requests: AxiosRequestConfig[],
+  ): Promise<unknown[]> {
+    const apiKey = await this.requireKey(userId);
+    const answers = await Promise.all(
+      requests.map((request) => this.client.request(use, request, apiKey)),
+    );
+    const checks = answers.map(({ check }) => check);
+    await this.remember(userId, apiKey, checks);
+
+    const answered = answers.filter(
+      ({ check }) => check.outcome === 'answered',
+    );
+    if (answered.length) return answered.map(({ data }) => data);
+    const said = (outcome: RoutingCheck['outcome']) =>
+      checks.some((check) => check.outcome === outcome);
+    if (said('rejected')) {
+      throw new ForbiddenException(ROUTING_ERROR.keyRequired);
+    }
+    if (said('exhausted')) {
+      throw new HttpException(
+        ROUTING_ERROR.exhausted,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (said('busy')) {
+      throw new HttpException(ROUTING_ERROR.busy, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (said('refused')) {
+      throw new UnprocessableEntityException(ROUTING_ERROR.noWay);
+    }
+    throw new ServiceUnavailableException(ROUTING_ERROR.unavailable);
+  }
+
+  /** `checkedAt` stays: it is about all limits, this about one of them. */
+  private async remember(
+    userId: number,
+    apiKey: string,
+    checks: RoutingCheck[],
+  ): Promise<void> {
+    const credential = await this.find(userId);
+    // Replaced or removed while the service answered
+    if (
+      !credential ||
+      this.cipher.decrypt(credential.encryptedApiKey) !== apiKey
+    ) {
+      return;
+    }
+    const where = { userId, encryptedApiKey: credential.encryptedApiKey };
+    if (checks.some(({ outcome }) => outcome === 'rejected')) {
+      await this.prisma.routingCredential.updateMany({
+        where,
+        data: { rejectedAt: new Date() },
+      });
+      return;
+    }
+    // Sent together, answered in any order: the lowest number is the latest
+    const [latest] = checks
+      .filter(
+        ({ outcome, remaining }) =>
+          (outcome === 'answered' || outcome === 'exhausted') &&
+          remaining !== null,
+      )
+      .sort((a, b) => a.remaining! - b.remaining!);
+    if (!latest) return;
+    await this.prisma.routingCredential.updateMany({
+      where,
+      data: { quotas: mergeQuotas(this.quotasOf(credential), [latest]) },
+    });
   }
 
   private find(userId: number) {

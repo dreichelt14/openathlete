@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { CoachRouteList } from '../coach-routes/coach-route-list';
-import { type PickedRoute, RoutePreview } from '../coach-routes/route-preview';
+import type { PickedRoute } from '../coach-routes/picked-route';
+import { RoutePreview } from '../coach-routes/route-preview';
 import { RunList } from '../coach-routes/run-list';
 import { Button } from '../ui/button';
 import {

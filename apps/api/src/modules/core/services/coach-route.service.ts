@@ -11,7 +11,9 @@ import {
   CoachRouteDetailsDto,
   CoachRouteDto,
   CreateCoachRouteFromRunDto,
+  CreatePlannedCoachRouteDto,
   MAX_COACH_ROUTES,
+  ROUTE_PLAN_CREDIT,
   RenameCoachRouteDto,
   RouteCandidatesDto,
   RoutePoint,
@@ -22,7 +24,9 @@ import {
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { climb, routeLength } from '../helpers/planned-route';
 import { prepareRouteGpx } from '../helpers/route-gpx-import';
+import { routePointsOf } from '../helpers/training-route';
 import { RouteRunService } from './route-run.service';
 
 export interface RouteGpxFile {
@@ -41,7 +45,7 @@ const LIST_SELECT = {
 
 /**
  * The routes someone keeps to plan with, coach or not; theirs only. They come
- * from a file or from their own runs, never from an athlete they coach: a route
+ * from a file, from the planner or from their own runs, never from an athlete they coach: a route
  * that left its athlete could be planned for everyone else.
  */
 @Injectable()
@@ -108,6 +112,25 @@ export class CoachRouteService {
     const { name, distance, elevationGain, points, source } =
       await this.runs.route(user, user.athlete.athleteId, activityEventId);
     return this.create(user, { name, distance, elevationGain, points, source });
+  }
+
+  async createPlanned(
+    user: AuthUser,
+    { name, points }: CreatePlannedCoachRouteDto,
+  ): Promise<CoachRouteDto> {
+    const simplified = routePointsOf({
+      latlng: points.map(([lat, lon]) => [lat, lon]),
+      altitude: points.map(([, , altitude]) => altitude ?? NaN),
+    });
+    if (!simplified) throw new BadRequestException('ROUTE_INVALID');
+    return this.create(user, {
+      name,
+      // From all points, as the planner showed them
+      distance: Math.round(routeLength(points)),
+      elevationGain: climb(points),
+      points: simplified,
+      source: ROUTE_PLAN_CREDIT,
+    });
   }
 
   async rename(

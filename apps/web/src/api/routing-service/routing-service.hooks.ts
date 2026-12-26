@@ -4,10 +4,13 @@ import type { RoutingServiceStatusDto } from '@openathlete/shared';
 
 import { RoutingServiceAPI } from './routing-service.api';
 
-const statusKey = ['RoutingServiceAPI.status'];
+export const routingServiceStatusKey = ['RoutingServiceAPI.status'];
 
 export const useRoutingServiceQuery = () =>
-  useQuery({ queryKey: statusKey, queryFn: RoutingServiceAPI.status });
+  useQuery({
+    queryKey: routingServiceStatusKey,
+    queryFn: RoutingServiceAPI.status,
+  });
 
 /** Every change answers with the connection as it is now */
 function useRoutingServiceMutation<TArgs>(
@@ -16,8 +19,10 @@ function useRoutingServiceMutation<TArgs>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onMutate: () => queryClient.cancelQueries({ queryKey: statusKey }),
-    onSuccess: (status) => queryClient.setQueryData(statusKey, status),
+    onMutate: () =>
+      queryClient.cancelQueries({ queryKey: routingServiceStatusKey }),
+    onSuccess: (status) =>
+      queryClient.setQueryData(routingServiceStatusKey, status),
   });
 }
 

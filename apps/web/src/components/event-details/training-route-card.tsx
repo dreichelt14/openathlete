@@ -14,7 +14,7 @@ import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { routeSource } from '../coach-routes/route-preview';
+import { routeSource } from '../coach-routes/picked-route';
 import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
 import { Button } from '../ui/button';

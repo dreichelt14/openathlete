@@ -6,6 +6,9 @@ import { ROUTING_USES, type RoutingUse } from '@openathlete/shared';
 
 const BASE_URL = 'https://api.heigit.org';
 const TIMEOUT_MS = 10_000;
+/** A long route takes the service longer, and its answer is larger */
+const ROUTE_TIMEOUT_MS = 30_000;
+const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 
 /** The smallest request of each use, on a public place. */
 const PROBES: Record<RoutingUse, AxiosRequestConfig> = {
@@ -32,8 +35,10 @@ export type RoutingCheck = {
    * `answered`: what is left is known, when the headers were there.
    * `exhausted`: the day's requests are used up.
    * `busy`: too many in a minute, which says nothing about the day.
+   * `refused`: it found nothing for this request, such as no way nearby.
    */
-  outcome: 'answered' | 'exhausted' | 'busy' | 'rejected' | 'unavailable';
+  outcome:
+    'answered' | 'exhausted' | 'busy' | 'rejected' | 'refused' | 'unavailable';
   limit: number | null;
   remaining: number | null;
   resetsAt: string | null;
@@ -69,6 +74,8 @@ export function readRoutingAnswer(
       ? { ...check, remaining: 0, outcome: 'exhausted' }
       : { ...check, outcome: 'rejected' };
   }
+  // 400 and 404 are about the points sent, not about the service
+  if (status === 400 || status === 404) return { ...check, outcome: 'refused' };
   return {
     ...check,
     outcome: status >= 200 && status < 300 ? 'answered' : 'unavailable',
@@ -87,30 +94,50 @@ export class RoutingServiceClient {
   }
 
   private async probe(use: RoutingUse, apiKey: string): Promise<RoutingCheck> {
+    const { check } = await this.request(use, PROBES[use], apiKey, TIMEOUT_MS);
+    // Nothing is wrong with the probe's place: the service has a problem
+    return check.outcome === 'refused'
+      ? { ...check, outcome: 'unavailable' }
+      : check;
+  }
+
+  /** One request, and what its answer says about the key. */
+  async request(
+    use: RoutingUse,
+    config: AxiosRequestConfig,
+    apiKey: string,
+    timeout = ROUTE_TIMEOUT_MS,
+  ): Promise<{ check: RoutingCheck; data: unknown }> {
     try {
       const response = await axios.request({
-        ...PROBES[use],
+        ...config,
         baseURL: BASE_URL,
         headers: { Authorization: apiKey },
-        timeout: TIMEOUT_MS,
+        timeout,
         maxRedirects: 0,
-        maxContentLength: 1024 * 1024,
+        maxContentLength: MAX_ANSWER_BYTES,
         validateStatus: () => true,
       });
-      return readRoutingAnswer(
-        use,
-        response.status,
-        response.headers,
-        response.data,
-      );
+      return {
+        check: readRoutingAnswer(
+          use,
+          response.status,
+          response.headers,
+          response.data,
+        ),
+        data: response.data,
+      };
     } catch {
       // Never passed on: an Axios error carries the request, key included
       return {
-        use,
-        outcome: 'unavailable',
-        limit: null,
-        remaining: null,
-        resetsAt: null,
+        check: {
+          use,
+          outcome: 'unavailable',
+          limit: null,
+          remaining: null,
+          resetsAt: null,
+        },
+        data: null,
       };
     }
   }

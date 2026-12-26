@@ -46,7 +46,7 @@ import {
 import { isPlannedEvent, isSessionDone } from '../calendar/utils/compliance';
 import { restoreDeleted } from '../calendar/utils/restore-deleted';
 import { undoable } from '../calendar/utils/undo';
-import { routeSource } from '../coach-routes/route-preview';
+import { routeSource } from '../coach-routes/picked-route';
 import { ConfirmAction } from '../confirm-action/confirm-action';
 import { FormProvider } from '../hook-form';
 import { RHFCheckbox } from '../hook-form/rhf-checkbox';

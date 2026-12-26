@@ -42,6 +42,10 @@ export const RATE_LIMITS = {
   aiCheck: { default: { limit: 10, ttl: MINUTE } },
   /** Routes asking the routing service on the user's key what is left */
   routingCheck: { default: { limit: 10, ttl: MINUTE } },
+  /** Planning a route: each request may ask the routing service ten times */
+  routePlan: { default: { limit: 30, ttl: MINUTE } },
+  /** One small request to the routing service: a place, or a point's way */
+  routePoint: { default: { limit: 60, ttl: MINUTE } },
   /**
    * Public calendar feed. Google and Apple fetch the feeds of many users from
    * shared addresses, so this only stops floods: each request is one indexed

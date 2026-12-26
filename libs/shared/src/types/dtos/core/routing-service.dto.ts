@@ -44,4 +44,10 @@ export const ROUTING_ERROR = {
   keyRejected: 'ROUTING_KEY_REJECTED',
   /** 503: the service does not answer */
   unavailable: 'ROUTING_SERVICE_UNAVAILABLE',
+  /** 429: the day's requests of the key are used up */
+  exhausted: 'ROUTING_DAY_USED_UP',
+  /** 429: too many requests within a minute */
+  busy: 'ROUTING_TOO_FAST',
+  /** 422: no way between the points, or none near one of them */
+  noWay: 'ROUTING_NO_WAY',
 } as const;

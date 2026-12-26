@@ -1,5 +1,5 @@
 import { useGetTrainingRouteQuery } from '@/api/training-route';
-import type { PickedRoute } from '@/components/coach-routes/route-preview';
+import type { PickedRoute } from '@/components/coach-routes/picked-route';
 import { useRouteFacts } from '@/components/coach-routes/use-route-facts';
 import { TrainingRouteDialog } from '@/components/event-details/training-route-dialog';
 import { m } from '@/paraglide/messages';

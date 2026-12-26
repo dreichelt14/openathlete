@@ -1,0 +1,148 @@
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+
+import {
+  LOOPS_COMPARED,
+  LOOP_SUGGESTIONS,
+  type PlaceDto,
+  type PlanRouteDto,
+  ROUTING_ERROR,
+  type RoutePlanDto,
+  type RoutePosition,
+  type SearchPlacesQuery,
+  type SnapPointDto,
+  type SnappedPointDto,
+} from '@openathlete/shared';
+
+import {
+  type OrsFeature,
+  rankLoops,
+  readRoute,
+} from '../helpers/planned-route';
+import { RoutingServiceService } from './routing-service.service';
+
+const ROUTING_PATH = '/openrouteservice/v2';
+const SNAP_RADIUS = 300;
+const MAX_PLACES = 5;
+/** Between 0 and 1: clearly greener or quieter, without long detours */
+const PREFERENCE = 0.8;
+
+const profileOf = (trail: boolean) => (trail ? 'foot-hiking' : 'foot-walking');
+
+/** The service writes longitude first, the app latitude */
+const flip = ([first, second]: number[]): [number, number] => [second, first];
+
+const isPosition = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.length >= 2 &&
+  value.slice(0, 2).every((part) => Number.isFinite(part));
+
+/** Plans routes with openrouteservice, on the key of whoever asks */
+@Injectable()
+export class RoutePlanService {
+  constructor(private readonly routing: RoutingServiceService) {}
+
+  /** Loops from one point, or the way through several in their order */
+  async plan(userId: number, wanted: PlanRouteDto): Promise<RoutePlanDto> {
+    const loop = wanted.points.length === 1;
+    const picky =
+      wanted.surfaces.length > 0 ||
+      wanted.terrain !== 'any' ||
+      wanted.minAscent !== undefined ||
+      wanted.maxAscent !== undefined ||
+      wanted.maxGrade !== undefined;
+    const count = !loop ? 1 : picky ? LOOPS_COMPARED : LOOP_SUGGESTIONS;
+    const weightings = {
+      ...(wanted.green && { green: PREFERENCE }),
+      ...(wanted.quiet && { quiet: PREFERENCE }),
+    };
+    const requests = Array.from({ length: count }, (_, i) => ({
+      method: 'POST',
+      url: `${ROUTING_PATH}/directions/${profileOf(wanted.trail)}/geojson`,
+      data: {
+        coordinates: wanted.points.map(flip),
+        elevation: true,
+        instructions: false,
+        extra_info: ['surface'],
+        options: {
+          avoid_features: ['ferries', 'fords', 'steps'],
+          ...(Object.keys(weightings).length && {
+            profile_params: { weightings },
+          }),
+          ...(loop && {
+            round_trip: {
+              length: wanted.distance,
+              points: 5,
+              seed: wanted.seed + i,
+            },
+          }),
+        },
+      },
+    }));
+
+    const answers = (await this.routing.ask(
+      userId,
+      'directions',
+      requests,
+    )) as { features?: OrsFeature[] }[];
+    const routes = answers
+      .flatMap(({ features }) => features?.slice(0, 1) ?? [])
+      .filter(({ geometry }) => geometry?.coordinates?.length > 1)
+      .map((feature) => readRoute(feature, wanted));
+    if (!routes.length) {
+      throw new UnprocessableEntityException(ROUTING_ERROR.noWay);
+    }
+    return {
+      routes: loop
+        ? rankLoops(routes, wanted).slice(0, LOOP_SUGGESTIONS)
+        : [routes[0].route],
+      compared: routes.length,
+      nextSeed: wanted.seed + count,
+    };
+  }
+
+  /** The nearest way a point on the map can be put on */
+  async snap(
+    userId: number,
+    { point, trail }: SnapPointDto,
+  ): Promise<SnappedPointDto> {
+    const [answer] = (await this.routing.ask(userId, 'snapping', [
+      {
+        method: 'POST',
+        url: `${ROUTING_PATH}/snap/${profileOf(trail)}/json`,
+        data: { locations: [flip(point)], radius: SNAP_RADIUS },
+      },
+    ])) as {
+      locations?: ({ location: number[]; snapped_distance?: number } | null)[];
+    }[];
+    const hit = answer?.locations?.[0];
+    return {
+      point: isPosition(hit?.location) ? flip(hit.location) : null,
+      distance: hit?.snapped_distance ?? 0,
+      radius: SNAP_RADIUS,
+    };
+  }
+
+  async places(
+    userId: number,
+    { text }: SearchPlacesQuery,
+  ): Promise<PlaceDto[]> {
+    const [answer] = (await this.routing.ask(userId, 'geocoding', [
+      {
+        method: 'GET',
+        url: '/pelias/v1/search',
+        params: { text, size: MAX_PLACES },
+      },
+    ])) as {
+      features?: {
+        geometry?: { coordinates?: number[] };
+        properties?: { label?: string };
+      }[];
+    }[];
+    return (answer?.features ?? []).flatMap(({ geometry, properties }) => {
+      const at = geometry?.coordinates;
+      if (!isPosition(at)) return [];
+      const point: RoutePosition = flip(at);
+      return [{ label: properties?.label ?? text, point }];
+    });
+  }
+}
