@@ -68,6 +68,8 @@ const EXPORTED_TABLES = [
   'training_load_calculation',
   'training_plan',
   'training_plan_template',
+  // Through the events; a run a coach shared is in its own runner's events
+  'training_route',
   'training_zone',
   // The profile; the inviter (referred_by_id) is exported by first name only
   'user',
@@ -278,6 +280,8 @@ describe('AccountExportService (PostgreSQL)', () => {
         [51.06, 13.74, null],
       ],
     });
+    // Who ran it, when a coach chose it, is not told
+    expect(training?.route).not.toHaveProperty('sourceAthleteId');
     const activity = data.events[1].activity;
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });
     expect(activity?.feedbackQuestions).toHaveLength(1);

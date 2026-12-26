@@ -613,7 +613,8 @@ export class AccountExportService {
           training: {
             include: {
               ...EVENT_INCLUDES.training.include,
-              // The route planned for the session: the athlete put it there
+              // The route planned for the session. Who ran it, when a coach took
+              // it from someone else, is not the athlete's data
               route: {
                 select: {
                   name: true,

@@ -369,7 +369,11 @@ export function TrainingCompetitionDetails({ event }: P) {
   const route = isTraining &&
     !!event.athleteId &&
     isRouteSport((event as TrainingEvent).sport) && (
-      <TrainingRouteCard key={event.eventId} eventId={event.eventId} />
+      <TrainingRouteCard
+        key={event.eventId}
+        event={event}
+        athleteId={event.athleteId}
+      />
     );
   const facts = [
     event.goalDuration && {

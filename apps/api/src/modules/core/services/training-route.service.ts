@@ -19,6 +19,7 @@ import {
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { readableAthleteIds } from 'src/modules/auth/services/casl-ability.factory';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -59,7 +60,18 @@ const sourceOf = (activity: {
     ? garminSourceLabel(activity.deviceName)
     : null;
 
-/** The route of a planned run, taken from the athlete's earlier runs */
+/**
+ * Whose runs the user may plan for an athlete. A coach takes them from anyone
+ * they coach and from themselves; an athlete, a coach planning their own
+ * session included, only from their own.
+ */
+const sourceAthleteIds = (user: AuthUser, athleteId: number): number[] =>
+  user.athlete?.athleteId !== athleteId &&
+  user.coachAthletes?.some((coached) => coached.athleteId === athleteId)
+    ? readableAthleteIds(user)
+    : [athleteId];
+
+/** The route of a planned run, taken from an earlier run */
 @Injectable()
 export class TrainingRouteService {
   constructor(
@@ -68,18 +80,7 @@ export class TrainingRouteService {
   ) {}
 
   async get(user: AuthUser, eventId: number): Promise<TrainingRouteDto | null> {
-    const ability = await this.abilities.getFor({ user });
-    const event = await this.prisma.event.findFirst({
-      where: {
-        AND: [
-          { eventId, type: 'TRAINING' },
-          accessibleBy(ability, 'read').Event,
-        ],
-      },
-      select: { training: { select: { route: { select: ROUTE_SELECT } } } },
-    });
-    if (!event) throw new NotFoundException('Training not found');
-    return event.training?.route ? toDto(event.training.route) : null;
+    return (await this.readable(user, eventId)).route;
   }
 
   /**
@@ -87,8 +88,12 @@ export class TrainingRouteService {
    * no point times: it is a way to run, not a recording.
    */
   async getGpx(user: AuthUser, eventId: number) {
-    const route = await this.get(user, eventId);
-    const file = route && { name: route.name, startDate: route.recordedAt };
+    const { route, ...session } = await this.readable(user, eventId);
+    // Someone else's run stays unnamed: the file is that of the session
+    const file = route && {
+      name: route.name ?? session.name,
+      startDate: route.recordedAt ?? session.startDate,
+    };
     const content =
       file &&
       activityToGpx(
@@ -104,8 +109,8 @@ export class TrainingRouteService {
   }
 
   /**
-   * The runs with a GPS track of the athlete the session is planned for,
-   * newest first.
+   * The runs with a GPS track a session can take its route from, newest first:
+   * those of its athlete, or for a coach those of others when asked for.
    */
   async candidates(
     user: AuthUser,
@@ -113,13 +118,19 @@ export class TrainingRouteService {
     query: RouteCandidatesQuery,
   ): Promise<RouteCandidatesDto> {
     const { athleteId } = await this.editableRun(user, eventId);
+    const allowed = sourceAthleteIds(user, athleteId);
+    const asked =
+      query.athlete === 'all' ? allowed : [query.athlete ?? athleteId];
+    if (!asked.every((id) => allowed.includes(id))) {
+      throw new NotFoundException('Athlete not found');
+    }
     const ability = await this.abilities.getFor({ user });
     const events = await this.prisma.event.findMany({
       where: {
         AND: [
           accessibleBy(ability, 'read').Event,
           {
-            athleteId,
+            athleteId: { in: asked },
             type: 'ACTIVITY',
             ...(query.name && {
               name: { contains: query.name, mode: 'insensitive' },
@@ -145,6 +156,7 @@ export class TrainingRouteService {
       },
       select: {
         eventId: true,
+        athleteId: true,
         name: true,
         startDate: true,
         activity: {
@@ -164,11 +176,12 @@ export class TrainingRouteService {
 
     const page = events.slice(0, PAGE);
     return {
-      runs: page.flatMap(({ activity, ...event }) =>
-        activity
+      runs: page.flatMap(({ activity, athleteId: runner, ...event }) =>
+        activity && runner
           ? [
               {
                 ...event,
+                athleteId: runner,
                 sport: activity.sport as SPORT_TYPE,
                 distance: activity.distance,
                 elevationGain: activity.elevationGain,
@@ -195,14 +208,16 @@ export class TrainingRouteService {
     const run = await this.prisma.event.findFirst({
       where: {
         AND: [
-          // The athlete's own runs only, whoever plans: a coach must not put
-          // where one athlete runs into another's calendar
-          { eventId: activityEventId, athleteId },
+          {
+            eventId: activityEventId,
+            athleteId: { in: sourceAthleteIds(user, athleteId) },
+          },
           { activity: { sport: { in: [...ROUTE_SPORTS] } } },
           accessibleBy(ability, 'read').Event,
         ],
       },
       select: {
+        athleteId: true,
         name: true,
         startDate: true,
         activity: {
@@ -227,13 +242,19 @@ export class TrainingRouteService {
       : null;
     if (!points) throw new BadRequestException('No GPS track for this run');
 
+    // Of someone else's run, the athlete gets the way and nothing that tells
+    // who ran it or when: no name, day or watch
+    const own = run.athleteId === athleteId;
     const data = {
-      name: run.name,
-      recordedAt: run.startDate,
+      name: own ? run.name : null,
+      recordedAt: own ? run.startDate : null,
+      sourceAthleteId: own ? null : run.athleteId,
       distance: activity.distance,
       elevationGain: activity.elevationGain,
       points,
-      source: sourceOf(activity),
+      source: sourceOf(
+        own ? activity : { provider: activity.provider, deviceName: null },
+      ),
     };
     const route = await this.prisma.trainingRoute.upsert({
       where: { eventTrainingId },
@@ -247,6 +268,30 @@ export class TrainingRouteService {
   async remove(user: AuthUser, eventId: number): Promise<void> {
     const { eventTrainingId } = await this.editable(user, eventId);
     await this.prisma.trainingRoute.deleteMany({ where: { eventTrainingId } });
+  }
+
+  /** The planned session and its route, when the user may read it */
+  private async readable(user: AuthUser, eventId: number) {
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [
+          { eventId, type: 'TRAINING' },
+          accessibleBy(ability, 'read').Event,
+        ],
+      },
+      select: {
+        name: true,
+        startDate: true,
+        training: { select: { route: { select: ROUTE_SELECT } } },
+      },
+    });
+    if (!event) throw new NotFoundException('Training not found');
+    const { training, ...session } = event;
+    return {
+      ...session,
+      route: training?.route ? toDto(training.route) : null,
+    };
   }
 
   /** The planned session, when the user may change it */

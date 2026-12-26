@@ -48,6 +48,7 @@ model Athlete {
   customMetricValues       CustomMetricValue[]
   metricBatchEntries       MetricBatchEntry[]
   clubSessionTargetNotices ClubSessionTargetNotice[]
+  sharedRoutes             TrainingRoute[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -68,20 +69,20 @@ model CoachAthlete {
   // fields
 
   // relationships
-  user      User    @relation(fields: [userId], references: [userId])
-  userId    Int     @map("user_id")
-  athlete   Athlete @relation(fields: [athleteId], references: [athleteId])
-  athleteId Int     @map("athlete_id")
+  user              User                @relation(fields: [userId], references: [userId])
+  userId            Int                 @map("user_id")
+  athlete           Athlete             @relation(fields: [athleteId], references: [athleteId])
+  athleteId         Int                 @map("athlete_id")
   /// The club that created this link for its staff; null for a link the
   /// coach and athlete made themselves. The club removes its own links when
   /// the athlete or the coach leaves it.
-  club      Club?   @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
-  clubId    Int?    @map("club_id")
+  club              Club?               @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
+  clubId            Int?                @map("club_id")
   /// How the link was first made; null for those made before it was recorded.
   /// A club link the pair later made their own keeps CLUB
-  origin    CoachAthleteOrigin?
+  origin            CoachAthleteOrigin?
   /// When this coach last reminded the athlete to connect a watch
-  connectRemindedAt DateTime? @map("connect_reminded_at")
+  connectRemindedAt DateTime?           @map("connect_reminded_at")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -164,17 +165,17 @@ model AthleteInvitation {
 
   // fields
   /// Email address of the invited athlete
-  email  String
+  email              String
   /// Invitation token (null if user exists, set if user doesn't exist for account creation)
-  token  String?           @unique
+  token              String?           @unique
   /// Invitation status: null = auto-accept on account creation, PENDING = user exists and needs to accept, ACCEPTED, REJECTED
-  status InvitationStatus?
+  status             InvitationStatus?
   /// Reminders sent to an invitee without an account: two at most
-  reminderCount      Int       @default(0) @map("reminder_count")
+  reminderCount      Int               @default(0) @map("reminder_count")
   /// When the last reminder left: the link is valid 7 days from then
-  remindedAt         DateTime? @map("reminded_at")
+  remindedAt         DateTime?         @map("reminded_at")
   /// When the invitee asked for no more reminders
-  remindersStoppedAt DateTime? @map("reminders_stopped_at")
+  remindersStoppedAt DateTime?         @map("reminders_stopped_at")
 
   // relationships
   user   User @relation(fields: [userId], references: [userId])
@@ -199,14 +200,14 @@ model CoachInvitation {
 
   // fields
   /// Email address of the invited coach
-  email  String
+  email            String
   /// Invitation token (null if user exists, set if user doesn't exist for account creation)
-  token  String?          @unique
+  token            String?          @unique
   /// Invitation status: PENDING (default), ACCEPTED, or REJECTED
-  status InvitationStatus @default(PENDING)
+  status           InvitationStatus @default(PENDING)
   /// The athlete answered the coach (invitation accepted, join link used)
   /// while the coach had no room left: accepted once their plan has room
-  awaitingCapacity Boolean @default(false) @map("awaiting_capacity")
+  awaitingCapacity Boolean          @default(false) @map("awaiting_capacity")
 
   // relationships
   athleteUser   User  @relation("CoachInvitationsSent", fields: [athleteUserId], references: [userId])

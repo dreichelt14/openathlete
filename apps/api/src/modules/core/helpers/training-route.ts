@@ -113,6 +113,7 @@ export const routeCopy = ({
   points,
   source,
   recordedAt,
+  sourceAthleteId,
 }: TrainingRoute) => ({
   name,
   distance,
@@ -120,4 +121,5 @@ export const routeCopy = ({
   points: points as Prisma.InputJsonValue,
   source,
   recordedAt,
+  sourceAthleteId,
 });

@@ -1996,10 +1996,15 @@ export class EventService {
       where: { training: { eventId } },
     });
     if (route) {
+      const duplicatedRouteTraining =
+        await this.prisma.eventTraining.findUniqueOrThrow({
+          where: { eventId: duplicatedEvent.eventId },
+          select: { eventTrainingId: true },
+        });
       await this.prisma.trainingRoute.create({
         data: {
           ...routeCopy(route),
-          training: { connect: { eventId: duplicatedEvent.eventId } },
+          eventTrainingId: duplicatedRouteTraining.eventTrainingId,
         },
       });
     }

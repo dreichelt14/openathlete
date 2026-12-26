@@ -19,6 +19,13 @@ const metres = z.coerce.number().min(0).max(1_000_000).optional();
 
 /** Narrows the earlier runs a route can be taken from */
 export const routeCandidatesQuerySchema = z.object({
+  /**
+   * Whose runs: one athlete, or `all` the user may take from. Without it, the
+   * athlete the session is planned for. Only a coach may ask for others.
+   */
+  athlete: z
+    .union([z.literal('all'), z.coerce.number().int().positive()])
+    .optional(),
   /** Part of the activity's name */
   name: z.string().trim().max(100).optional(),
   /** One of the run sports; both without it */
@@ -39,6 +46,8 @@ export type RouteCandidatesQuery = z.infer<typeof routeCandidatesQuerySchema>;
 export interface RouteCandidateDto {
   /** Event of the activity */
   eventId: number;
+  /** Who ran it */
+  athleteId: number;
   name: string;
   startDate: Date;
   sport: SPORT_TYPE;
@@ -69,8 +78,8 @@ export type RoutePoint = [number, number, number | null];
 
 /** The route planned for a session */
 export interface TrainingRouteDto {
-  /** Name of the activity it was taken from */
-  name: string;
+  /** Name of the activity it was taken from; null when someone else ran it */
+  name: string | null;
   /** Metres, as recorded */
   distance: number;
   /** Metres, as recorded */
@@ -78,6 +87,6 @@ export interface TrainingRouteDto {
   points: RoutePoint[];
   /** Who the track comes from, when they must be named */
   source: string | null;
-  /** When the route was run */
-  recordedAt: Date;
+  /** When the route was run; null when someone else ran it */
+  recordedAt: Date | null;
 }

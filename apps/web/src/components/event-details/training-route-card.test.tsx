@@ -19,6 +19,16 @@ vi.mock('@/api/event', () => ({
     isPending: false,
   }),
 }));
+const people = vi.hoisted(() => ({
+  me: { athleteId: 1 },
+  coached: [] as { athleteId: number; userId: number; name: string }[],
+}));
+vi.mock('@/api/athlete', () => ({
+  useGetMyAthleteQuery: () => ({ data: people.me }),
+}));
+vi.mock('../clubs/use-coached-athletes', () => ({
+  useCoachedAthletes: () => people.coached,
+}));
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
 vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
@@ -36,6 +46,12 @@ window.matchMedia ??= (() => ({
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
 })) as unknown as typeof window.matchMedia;
+
+const session = {
+  eventId: 7,
+  name: 'Easy run',
+  startDate: new Date('2026-11-05T08:00:00Z'),
+};
 
 const route: TrainingRouteDto = {
   name: 'Elbe loop',
@@ -63,6 +79,8 @@ describe('the route of a session', () => {
     container.remove();
     vi.restoreAllMocks();
     downloadFile.mockReset();
+    people.me = { athleteId: 1 };
+    people.coached = [];
   });
 
   const settle = (ms = 0) =>
@@ -73,7 +91,7 @@ describe('the route of a session', () => {
     act(() =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <TrainingRouteCard eventId={7} />
+          <TrainingRouteCard event={session} athleteId={1} />
         </QueryClientProvider>,
       ),
     );
@@ -95,7 +113,8 @@ describe('the route of a session', () => {
           {
             eventId: 11,
             name: 'Elbe loop',
-            startDate: route.recordedAt,
+            startDate: new Date('2026-10-01T08:00:00Z'),
+            athleteId: 1,
             sport: SPORT_TYPE.RUNNING,
             distance: 8200,
             elevationGain: 45,
@@ -125,7 +144,10 @@ describe('the route of a session', () => {
       undefined,
     );
 
+    // An athlete has their own runs only
+    expect(document.querySelector('[data-route-runner]')).toBeNull();
     await click('[data-route-candidate="11"]');
+    expect(document.querySelector('[data-route-shared]')).toBeNull();
     await click('[data-use-route]');
     expect(set.mock.calls[0][0]).toEqual({ eventId: 7, activityEventId: 11 });
     expect(container.querySelector('[data-map]')).not.toBeNull();
@@ -143,6 +165,45 @@ describe('the route of a session', () => {
     await click('[data-route-gpx]');
     expect(get).toHaveBeenCalledWith(7);
     expect(downloadFile).toHaveBeenCalledWith('2026-10-01-Elbe-loop.gpx', gpx);
+  });
+
+  it('warns a coach who takes the run of someone else', async () => {
+    people.me = { athleteId: 3 };
+    people.coached = [
+      { athleteId: 1, userId: 1, name: 'Ada' },
+      { athleteId: 2, userId: 2, name: 'Ben' },
+    ];
+    const shared = { ...route, name: null, recordedAt: null };
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(shared);
+    vi.spyOn(TrainingRouteAPI, 'getRouteGpx').mockResolvedValue(new Blob());
+    vi.spyOn(TrainingRouteAPI, 'getCandidates').mockResolvedValue({
+      runs: [
+        {
+          eventId: 12,
+          athleteId: 2,
+          name: 'Ben’s loop',
+          startDate: new Date('2026-10-01T08:00:00Z'),
+          sport: SPORT_TYPE.RUNNING,
+          distance: 8200,
+          elevationGain: 45,
+          source: null,
+        },
+      ],
+      nextCursor: null,
+    });
+    await render();
+    expect(container.textContent).toContain('training_route_from_coach');
+    await click('[data-route-gpx]');
+    expect(downloadFile.mock.calls[0][0]).toBe('2026-11-05-Easy-run.gpx');
+
+    const change = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'training_route_change',
+    )!;
+    await act(async () => change.click());
+    await settle(20);
+    expect(document.querySelector('[data-route-runner]')).not.toBeNull();
+    await click('[data-route-candidate="12"]');
+    expect(document.querySelector('[data-route-shared]')).not.toBeNull();
   });
 
   it('removes the route', async () => {
@@ -166,7 +227,7 @@ describe('the route of a session', () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <TrainingRouteCard eventId={7} />
+          <TrainingRouteCard event={session} athleteId={1} />
         </QueryClientProvider>,
       ),
     );
