@@ -22,7 +22,11 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { garminSourceLabel } from '../helpers/activity-gpx';
+import {
+  activityToGpx,
+  garminSourceLabel,
+  gpxFileName,
+} from '../helpers/activity-gpx';
 import { uncompressActivityStream } from '../helpers/activity-stream';
 import { routePointsOf } from '../helpers/training-route';
 
@@ -76,6 +80,27 @@ export class TrainingRouteService {
     });
     if (!event) throw new NotFoundException('Training not found');
     return event.training?.route ? toDto(event.training.route) : null;
+  }
+
+  /**
+   * The route as a GPX file, to follow it on a watch or in another app. It has
+   * no point times: it is a way to run, not a recording.
+   */
+  async getGpx(user: AuthUser, eventId: number) {
+    const route = await this.get(user, eventId);
+    const file = route && { name: route.name, startDate: route.recordedAt };
+    const content =
+      file &&
+      activityToGpx(
+        { ...file, sport: SPORT_TYPE.RUNNING, source: route.source },
+        {
+          latlng: route.points.map(([lat, lon]) => [lat, lon]),
+          // Not a number: the point is written without an altitude
+          altitude: route.points.map(([, , altitude]) => altitude ?? NaN),
+        },
+      );
+    if (!content) throw new NotFoundException('No route for this training');
+    return { content, fileName: gpxFileName(file) };
   }
 
   /**

@@ -14,6 +14,14 @@ export class TrainingRouteAPI {
     return res.data.route;
   }
 
+  /** The route, as a GPX file */
+  static async getRouteGpx(eventId: number): Promise<Blob> {
+    const res = await client.get(routes.event.routeGpx(eventId), {
+      responseType: 'blob',
+    });
+    return res.data;
+  }
+
   static async getCandidates(
     eventId: number,
     filters: RouteFilters,

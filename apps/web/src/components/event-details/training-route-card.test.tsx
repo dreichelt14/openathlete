@@ -19,6 +19,8 @@ vi.mock('@/api/event', () => ({
     isPending: false,
   }),
 }));
+const downloadFile = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/csv', () => ({ downloadFile }));
 vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
@@ -60,6 +62,7 @@ describe('the route of a session', () => {
     act(() => root.unmount());
     container.remove();
     vi.restoreAllMocks();
+    downloadFile.mockReset();
   });
 
   const settle = (ms = 0) =>
@@ -128,6 +131,18 @@ describe('the route of a session', () => {
     expect(container.querySelector('[data-map]')).not.toBeNull();
     expect(container.textContent).toContain('8.20 km · 45');
     expect(container.textContent).toContain('Garmin fenix 8');
+  });
+
+  it('downloads the route as GPX', async () => {
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(route);
+    const gpx = new Blob(['<gpx/>'], { type: 'application/gpx+xml' });
+    const get = vi
+      .spyOn(TrainingRouteAPI, 'getRouteGpx')
+      .mockResolvedValue(gpx);
+    await render();
+    await click('[data-route-gpx]');
+    expect(get).toHaveBeenCalledWith(7);
+    expect(downloadFile).toHaveBeenCalledWith('2026-10-01-Elbe-loop.gpx', gpx);
   });
 
   it('removes the route', async () => {

@@ -1,12 +1,16 @@
 import {
+  TrainingRouteAPI,
   useGetTrainingRouteQuery,
   useRemoveTrainingRouteMutation,
 } from '@/api/training-route';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { isCapacitor } from '@/utils/capacitor';
+import { downloadFile } from '@/utils/csv';
 import { getDateLocale } from '@/utils/locales';
-import { MapPinned } from 'lucide-react';
+import { shareFile } from '@/utils/share-file';
+import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -14,12 +18,15 @@ import { Map } from '../map/map';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
+import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
 /** Where to run a planned session, taken from an earlier run */
 export function TrainingRouteCard({ eventId }: { eventId: number }) {
   const units = useUnits();
+  const native = isCapacitor();
   const [choosing, setChoosing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const {
     data: route,
     isPending,
@@ -31,6 +38,33 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
     () => route?.points.map(([lat, lon]) => [lat, lon]),
     [route],
   );
+
+  // The web view of the apps has no download folder: the share sheet takes the
+  // file there, to Garmin Connect for example
+  const exportGpx = async () => {
+    if (!route) return;
+    setExporting(true);
+    try {
+      const name = activityFileName(
+        { name: route.name, startDate: route.recordedAt },
+        'gpx',
+      );
+      const blob = await TrainingRouteAPI.getRouteGpx(eventId);
+      if (native) {
+        await shareFile(new File([blob], name, { type: blob.type }), {
+          title: name,
+        });
+      } else {
+        downloadFile(name, blob);
+      }
+    } catch {
+      toast.error(
+        native ? m.file_export_failed() : m.activity_gpx_download_failed(),
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <Card data-training-route>
@@ -75,7 +109,18 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
                   .join(' · ')}
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                isLoading={exporting}
+                onClick={exportGpx}
+                data-route-gpx
+              >
+                {native ? <Share2 /> : <Download />}
+                {native
+                  ? m.share_file_format({ format: 'GPX' })
+                  : m.activity_gpx_download()}
+              </Button>
               <Button variant="outline" onClick={() => setChoosing(true)}>
                 {m.training_route_change()}
               </Button>

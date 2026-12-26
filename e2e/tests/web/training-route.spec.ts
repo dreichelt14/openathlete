@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 import { importRecentRun } from '../../support/activities';
 import { apiHeaders, createAthlete } from '../../support/api';
@@ -48,6 +49,12 @@ test('plans a run on the route of an earlier one', async ({
 
   await expect(card).toContainText('From “River loop”');
   await expect(card.locator('.leaflet-container')).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'Download GPX track' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/River-loop\.gpx$/);
+  expect(await readFile(await file.path(), 'utf8')).toContain('<trkpt ');
 
   // Kept on the server, and gone once removed
   await page.goto('/dashboard/calendar?view=week');

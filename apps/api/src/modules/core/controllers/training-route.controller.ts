@@ -1,3 +1,4 @@
+import { Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import {
@@ -10,15 +11,18 @@ import {
   ParseIntPipe,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiProduces,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import {
   type RouteCandidatesQuery,
@@ -27,6 +31,7 @@ import {
   setTrainingRouteDtoSchema,
 } from '@openathlete/shared';
 
+import { RATE_LIMITS } from 'src/common/security/rate-limits';
 import { JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 
@@ -51,6 +56,42 @@ export class TrainingRouteController {
     @Param('eventId', ParseIntPipe) eventId: number,
   ) {
     return { route: await this.routes.get(user, eventId) };
+  }
+
+  @Get('gpx')
+  @Throttle(RATE_LIMITS.activityFile)
+  @ApiOperation({
+    summary: 'Download the route planned for a training as GPX',
+    description:
+      'The route as a GPX 1.1 track, to import it as a course in Garmin Connect or open it in another app. Points have their altitude when known, and no time. A route taken from a Garmin recording names it as its source (`<src>`). Limited to 30 files a minute.',
+  })
+  @ApiProduces('application/gpx+xml')
+  @ApiResponse({
+    status: 200,
+    description: 'The GPX file, as an attachment',
+    content: {
+      'application/gpx+xml': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'No such training to read, or it has no route',
+  })
+  @ApiResponse({ status: 429, description: 'Too many files requested' })
+  async getGpx(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: number,
+    @Res() res: Response,
+  ) {
+    const file = await this.routes.getGpx(user, eventId);
+    res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${file.fileName}"`,
+    );
+    // Private data: never from a shared cache
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(file.content);
   }
 
   @Get('candidates')

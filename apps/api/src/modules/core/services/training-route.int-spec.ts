@@ -311,6 +311,31 @@ describe('the route of a planned run (PostgreSQL)', () => {
     }
   });
 
+  it('is a GPX file without times, for whoever may read the session', async () => {
+    const run = await addRun({
+      name: 'Elbe & back',
+      stream: { ...TRACK, time: [0, 10, 20, 30] },
+      provider: 'GARMIN',
+      deviceName: 'fenix 8',
+    });
+    await expect(routes.getGpx(athlete, TRAINING_EVENT_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    await routes.set(athlete, TRAINING_EVENT_ID, { activityEventId: run });
+
+    const { content, fileName } = await routes.getGpx(coach, TRAINING_EVENT_ID);
+    expect(fileName).toBe('2025-06-01-Elbe-back.gpx');
+    expect(content).toContain('<name>Elbe &amp; back</name>');
+    expect(content).toContain('<src>Garmin fenix 8</src>');
+    expect(content).toContain('<trkpt lat="51.0600000" lon="13.7400000">');
+    expect(content).toContain('<ele>130.0</ele>');
+    const track = content.slice(content.indexOf('<trk>'));
+    expect(track).not.toMatch(/<time>|gpxtpx/);
+    await expect(routes.getGpx(stranger, TRAINING_EVENT_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
   it('is deleted with its session', async () => {
     await routes.set(athlete, TRAINING_EVENT_ID, {
       activityEventId: await addRun(),
