@@ -198,6 +198,12 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
         spaces: ['ATHLETE'] as UserRole[],
       },
       {
+        title: m.coach_routes(),
+        url: getPath(['dashboard', 'routes']),
+        icon: Route,
+        spaces: ['ATHLETE'] as UserRole[],
+      },
+      {
         title: m.messages(),
         url: getPath(['dashboard', 'messages']),
         icon: MessageCircle,

@@ -104,7 +104,7 @@ export function isTabRoot(tabs: AppTab[], pathname: string) {
   const section = sectionOf(pathname);
   return (
     pathname.split('/').length === 3 &&
-    // Each settings page, the training plans and a coach's routes are pushed
+    // Each settings page, the training plans and the kept routes are pushed
     // from the Me tab
     section !== 'settings' &&
     section !== 'plans' &&

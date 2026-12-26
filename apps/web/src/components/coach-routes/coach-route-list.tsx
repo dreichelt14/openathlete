@@ -16,7 +16,7 @@ type Props = {
   actions?: (route: CoachRouteDto) => ReactNode;
 };
 
-/** The routes a coach keeps, by name */
+/** The routes the user keeps, by name */
 export function CoachRouteList({ onSelect, actions }: Props) {
   const { data: routes, isPending, refetch } = useCoachRoutesQuery();
   const [search, setSearch] = useState('');

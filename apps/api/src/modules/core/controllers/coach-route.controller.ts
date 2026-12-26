@@ -29,11 +29,11 @@ import { Throttle } from '@nestjs/throttler';
 import {
   type CreateCoachRouteFromRunDto,
   type RenameCoachRouteDto,
-  type RouteCandidatesQuery,
+  type RouteRunsQuery,
   type UploadCoachRouteDto,
   createCoachRouteFromRunDtoSchema,
   renameCoachRouteDtoSchema,
-  routeCandidatesQuerySchema,
+  routeRunsQuerySchema,
   uploadCoachRouteDtoSchema,
 } from '@openathlete/shared';
 
@@ -67,18 +67,18 @@ export class CoachRouteController {
 
   @Get('runs')
   @ApiOperation({
-    summary: "The user's own runs a route can be taken from",
+    summary: 'Runs a route can be taken from',
     description:
-      'Running and trail running activities with a GPS track, newest first, 20 at a time. `nextCursor` is the `cursor` of the next page, null on the last one.',
+      "The user's own, or with `athleteId` those of an athlete they can read, to plan a session that is not saved yet. Running and trail running activities with a GPS track, newest first, 20 at a time. `nextCursor` is the `cursor` of the next page, null on the last one.",
   })
   @ApiResponse({ status: 200, description: 'The runs' })
   @ApiResponse({ status: 400, description: 'A wrong filter' })
-  ownRuns(
+  listRuns(
     @JwtUser() user: AuthUser,
-    @Query(new ZodValidationPipe(routeCandidatesQuerySchema))
-    query: RouteCandidatesQuery,
+    @Query(new ZodValidationPipe(routeRunsQuerySchema))
+    query: RouteRunsQuery,
   ) {
-    return this.routes.ownRuns(user, query);
+    return this.routes.listRuns(user, query);
   }
 
   @Get(':id')

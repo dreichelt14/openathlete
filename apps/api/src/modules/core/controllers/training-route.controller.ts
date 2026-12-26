@@ -116,7 +116,7 @@ export class TrainingRouteController {
   @ApiOperation({
     summary: 'Plan a route for a training',
     description:
-      "`activityEventId`: copies the way of one of the athlete's own runs, simplified and without times or heart rate. `coachRouteId`: copies one of the caller's own routes, for someone who coaches. Either takes the place of any route already planned, and stays when the run or the coach's route is deleted.",
+      "`activityEventId`: copies the way of one of the athlete's own runs, simplified and without times or heart rate. `coachRouteId`: copies one of the caller's own routes. Either takes the place of any route already planned, and stays when the run or the kept route is deleted.",
   })
   @ApiResponse({ status: 200, description: '`route`, as planned' })
   @ApiResponse({ status: 400, description: 'Not a run, or no GPS track' })

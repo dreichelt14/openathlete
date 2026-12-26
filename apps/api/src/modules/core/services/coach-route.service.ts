@@ -14,8 +14,8 @@ import {
   MAX_COACH_ROUTES,
   RenameCoachRouteDto,
   RouteCandidatesDto,
-  RouteCandidatesQuery,
   RoutePoint,
+  RouteRunsQuery,
   UploadCoachRouteDto,
 } from '@openathlete/shared';
 
@@ -40,9 +40,9 @@ const LIST_SELECT = {
 } satisfies Prisma.CoachRouteSelect;
 
 /**
- * The routes a coach keeps to plan with; theirs only. They come from a file or
- * from the coach's own runs, never from an athlete's: a route that left its
- * athlete could be planned for everyone else.
+ * The routes someone keeps to plan with, coach or not; theirs only. They come
+ * from a file or from their own runs, never from an athlete they coach: a route
+ * that left its athlete could be planned for everyone else.
  */
 @Injectable()
 export class CoachRouteService {
@@ -87,13 +87,16 @@ export class CoachRouteService {
     });
   }
 
-  /** The user's own runs, whoever else they coach */
-  async ownRuns(
+  /**
+   * The user's own runs, or those of an athlete whose session is not saved
+   * yet. Empty for an athlete whose activities the user cannot read.
+   */
+  async listRuns(
     user: AuthUser,
-    query: RouteCandidatesQuery,
+    { athleteId = user.athlete?.athleteId, ...query }: RouteRunsQuery,
   ): Promise<RouteCandidatesDto> {
-    if (!user.athlete) return { runs: [], nextCursor: null };
-    return this.runs.list(user, user.athlete.athleteId, query);
+    if (!athleteId) return { runs: [], nextCursor: null };
+    return this.runs.list(user, athleteId, query);
   }
 
   async createFromRun(
@@ -101,7 +104,7 @@ export class CoachRouteService {
     { activityEventId }: CreateCoachRouteFromRunDto,
   ): Promise<CoachRouteDto> {
     if (!user.athlete) throw new NotFoundException('Run not found');
-    // When the coach ran it is not kept: athletes will see this route
+    // When it was run is not kept: a coach's athletes will see this route
     const { name, distance, elevationGain, points, source } =
       await this.runs.route(user, user.athlete.athleteId, activityEventId);
     return this.create(user, { name, distance, elevationGain, points, source });

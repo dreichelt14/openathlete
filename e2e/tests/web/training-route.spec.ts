@@ -1,4 +1,9 @@
-import { type APIRequestContext, expect, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type Page,
+  expect,
+  test,
+} from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 import { importRecentRun } from '../../support/activities';
@@ -50,9 +55,9 @@ test('plans a run on the route of an earlier one', async ({
   await page.goto('/dashboard/calendar?view=week');
   await page.getByText('Easy run').first().click();
   const card = page.locator('[data-training-route]');
-  await card.getByRole('button', { name: 'Choose from earlier runs' }).click();
+  await card.getByRole('button', { name: 'Choose a route' }).click();
 
-  const picker = page.getByRole('dialog', { name: 'Choose from earlier runs' });
+  const picker = page.getByRole('dialog', { name: 'Choose a route' });
   const runs = picker.locator('[data-route-candidate]');
   await expect(runs).toHaveText([/Long way/, /River loop/]);
   // 30 minutes at 3 m/s: 5.4 km
@@ -76,8 +81,106 @@ test('plans a run on the route of an earlier one', async ({
   await expect(card).toContainText('River loop');
   await card.getByRole('button', { name: 'Remove' }).click();
   await expect(
-    card.getByRole('button', { name: 'Choose from earlier runs' }),
+    card.getByRole('button', { name: 'Choose a route' }),
   ).toBeVisible();
+});
+
+/** The form of a new session */
+async function openComposer(page: Page, path = '/dashboard/calendar') {
+  await page.goto(path);
+  const day = page.locator('[data-calendar-day]').nth(9);
+  await day.hover();
+  await day.locator('[data-calendar-day-plan]').click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
+  return page.locator('[data-session-composer]');
+}
+
+test('an athlete plans a repeated run with a route they keep', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await importRecentRun(request, athlete, 'RUNNING', 9, 30, 'River loop');
+  await signIn(page, athlete);
+  await page.goto('/dashboard/calendar');
+  await page.getByRole('link', { name: 'My routes' }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'Heath loop.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1"><rte><rtept lat="51.10" lon="13.70"/><rtept lat="51.12" lon="13.74"/></rte></gpx>',
+    ),
+  });
+  const kept = page.locator('[data-coach-route]');
+  await expect(kept).toHaveText([/Heath loop/]);
+
+  const form = await openComposer(page);
+  await form.locator('[data-session-name]').fill('Weekly loop');
+  const field = form.locator('[data-route-field]');
+  // Only for runs
+  await form.locator('[data-sport-chip="CYCLING"]').click();
+  await expect(field).toHaveCount(0);
+  await form.locator('[data-sport-chip="RUNNING"]').click();
+  await field.getByRole('button', { name: 'Choose a route' }).click();
+  await page.getByRole('tab', { name: 'My routes' }).click();
+  await kept.getByRole('button').click();
+  await page.getByRole('button', { name: 'Use this route' }).click();
+  await expect(field).toContainText('Heath loop');
+  await form.getByRole('combobox', { name: 'Repeat' }).click();
+  await page.getByRole('option', { name: 'Every week', exact: true }).click();
+  const repeated = page.waitForResponse((res) => res.url().includes('/repeat'));
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+  const copies = (await (await repeated).json()) as { eventId: number }[];
+  expect(copies.length).toBeGreaterThan(1);
+  const routeOf = async (eventId: number) => {
+    const res = await request.get(`${API_URL}/event/${eventId}/route`, {
+      headers: apiHeaders(undefined, athlete.accessToken),
+    });
+    return ((await res.json()) as { route: { name: string } | null }).route
+      ?.name;
+  };
+  for (const { eventId } of copies) {
+    expect(await routeOf(eventId)).toBe('Heath loop');
+  }
+
+  // Changed from the form too, for the following ones as well
+  await page.reload();
+  const card = page.locator('.calendar-event', { hasText: 'Weekly loop' });
+  await card.first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(field).toContainText('Heath loop');
+  await field.getByRole('button', { name: 'Change' }).click();
+  await page.locator('[data-route-candidate]').click();
+  await page.getByRole('button', { name: 'Use this route' }).click();
+  await expect(field).toContainText('River loop');
+  await form.locator('[data-event-submit]').click();
+  await page.getByRole('button', { name: /following/i }).click();
+  await expect(form).toBeHidden();
+  for (const { eventId } of copies) {
+    expect(await routeOf(eventId)).toBe('River loop');
+  }
+});
+
+test('a coach chooses among the runs of the athlete in a new session', async ({
+  page,
+  request,
+}) => {
+  const { coach, athlete, athleteId } = await createCoachWithAthlete(request);
+  await importRecentRun(request, athlete, 'RUNNING', 9, 30, 'River loop');
+  await signIn(page, coach);
+  const form = await openComposer(page, `/dashboard/calendar/${athleteId}`);
+  await form.locator('[data-session-name]').fill('Coached run');
+  await form.locator('[data-sport-chip="RUNNING"]').click();
+  await form.getByRole('button', { name: 'Choose a route' }).click();
+  await page.locator('[data-route-candidate]').click();
+  await page.getByRole('button', { name: 'Use this route' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+  await page.locator('.calendar-event', { hasText: 'Coached run' }).click();
+  await expect(page.locator('[data-training-route]')).toContainText(
+    'From “River loop”',
+  );
 });
 
 test('a coach plans a run on a route of their own', async ({

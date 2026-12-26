@@ -21,10 +21,6 @@ vi.mock('@/api/event', () => ({
     isPending: false,
   }),
 }));
-const coached = vi.hoisted(() => ({ athletes: [] as unknown[] }));
-vi.mock('@/api/athlete', () => ({
-  useGetMyCoachedAthletesQuery: () => ({ data: coached.athletes }),
-}));
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
 vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
@@ -69,7 +65,6 @@ describe('the route of a session', () => {
     container.remove();
     vi.restoreAllMocks();
     downloadFile.mockReset();
-    coached.athletes = [];
   });
 
   const settle = (ms = 0) =>
@@ -117,8 +112,6 @@ describe('the route of a session', () => {
 
     await render();
     await click('[data-choose-route]');
-    // Only who coaches has routes of their own to choose from
-    expect(document.querySelector('[role="tab"]')).toBeNull();
     const max =
       document.querySelectorAll<HTMLInputElement>('fieldset input')[1];
     await act(async () => {
@@ -131,7 +124,7 @@ describe('the route of a session', () => {
     });
     await settle(260);
     expect(candidates).toHaveBeenLastCalledWith(
-      7,
+      { eventId: 7 },
       expect.objectContaining({ maxDistance: 8500, minDistance: undefined }),
       undefined,
     );
@@ -147,8 +140,7 @@ describe('the route of a session', () => {
     expect(container.textContent).toContain('Garmin fenix 8');
   });
 
-  it('lets a coach plan one of their routes, without a day or altitude', async () => {
-    coached.athletes = [{ athleteId: 1 }];
+  it('plans one of the kept routes, without a day or altitude', async () => {
     const kept = {
       coachRouteId: 3,
       name: 'Heath loop',

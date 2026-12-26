@@ -37,7 +37,7 @@ import {
   type RouteCandidateDto,
 } from '@openathlete/shared';
 
-/** The routes a coach keeps to plan with: theirs only, never an athlete's */
+/** The routes someone keeps to plan with, coach or not: theirs only */
 export function CoachRoutesView() {
   const rename = useRenameCoachRouteMutation();
   const remove = useDeleteCoachRouteMutation();
@@ -150,7 +150,7 @@ export function CoachRoutesView() {
   );
 }
 
-/** Takes the route of one of the coach's own runs */
+/** Takes the route of one of the user's own runs */
 function OwnRunPicker({ onClose }: { onClose: () => void }) {
   const [run, setRun] = useState<RouteCandidateDto | null>(null);
   const create = useCreateCoachRouteFromRunMutation();

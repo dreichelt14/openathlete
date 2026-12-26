@@ -1,5 +1,6 @@
 import {
   type RouteFilters,
+  type RunOwner,
   useRouteCandidatesQuery,
 } from '@/api/training-route';
 import { useUnits } from '@/hooks/use-units';
@@ -51,13 +52,13 @@ function toMetres(typed: string, metresPerUnit: number): number | undefined {
 }
 
 type Props = {
-  /** The session to plan: its athlete's runs. Without one, the user's own */
-  eventId?: number;
+  /** Whose runs; the user's own by default */
+  owner?: RunOwner;
   onSelect: (run: RouteCandidateDto) => void;
 };
 
 /** Earlier runs with GPS, to filter and pick one from */
-export function RunList({ eventId, onSelect }: Props) {
+export function RunList({ owner = {}, onSelect }: Props) {
   const units = useUnits();
   const [fields, setFields] = useState(NO_FIELDS);
   const [typed, setTyped] = useState(NO_FIELDS);
@@ -73,7 +74,7 @@ export function RunList({ eventId, onSelect }: Props) {
   const metresPerDistance = 1 / units.distanceValue(1);
   const metresPerElevation =
     units.unitSystem === 'IMPERIAL' ? METERS_PER_FOOT : 1;
-  const candidates = useRouteCandidatesQuery(eventId, {
+  const candidates = useRouteCandidatesQuery(owner, {
     name: typed.name.trim() || undefined,
     sport,
     since,

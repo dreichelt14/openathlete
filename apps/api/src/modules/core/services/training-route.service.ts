@@ -73,7 +73,7 @@ export class TrainingRouteService {
     const route = await this.get(user, eventId);
     const file = route && {
       name: route.name,
-      // A route of the coach has no day of its own: that of the file
+      // A kept route has no day of its own: that of the file
       startDate: route.recordedAt ?? new Date(),
     };
     const content =
@@ -105,7 +105,7 @@ export class TrainingRouteService {
 
   /**
    * Copies a way into the session, over any other: that of one of the
-   * athlete's own runs, whoever plans, or one of the coach's routes.
+   * athlete's own runs, whoever plans, or one of the planner's own routes.
    */
   async set(
     user: AuthUser,
@@ -129,20 +129,18 @@ export class TrainingRouteService {
     return toDto(route);
   }
 
-  /** One of the user's own routes, which only someone who coaches plans with */
+  /** One of the routes the user keeps, never someone else's */
   private async coachRoute(user: AuthUser, coachRouteId: number) {
-    const route =
-      !!user.coachAthletes?.length &&
-      (await this.prisma.coachRoute.findFirst({
-        where: { coachRouteId, userId: user.userId },
-        select: {
-          name: true,
-          distance: true,
-          elevationGain: true,
-          points: true,
-          source: true,
-        },
-      }));
+    const route = await this.prisma.coachRoute.findFirst({
+      where: { coachRouteId, userId: user.userId },
+      select: {
+        name: true,
+        distance: true,
+        elevationGain: true,
+        points: true,
+        source: true,
+      },
+    });
     if (!route) throw new NotFoundException('Route not found');
     return {
       ...route,

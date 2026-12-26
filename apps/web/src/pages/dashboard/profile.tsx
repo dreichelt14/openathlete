@@ -229,17 +229,15 @@ function MeScreen() {
           <span className="min-w-0 flex-1 truncate">{m.training_plans()}</span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
         </Link>
-        {space === 'COACH' && (
-          <Link
-            to={getPath(['dashboard', 'routes'])}
-            data-routes-link
-            className={rowClass}
-          >
-            <RouteIcon className="size-5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{m.coach_routes()}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
-          </Link>
-        )}
+        <Link
+          to={getPath(['dashboard', 'routes'])}
+          data-routes-link
+          className={rowClass}
+        >
+          <RouteIcon className="size-5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{m.coach_routes()}</span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+        </Link>
       </Group>
 
       <Group title={m.me_section_app()}>

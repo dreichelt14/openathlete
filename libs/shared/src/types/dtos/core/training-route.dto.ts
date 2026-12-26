@@ -35,6 +35,13 @@ export const routeCandidatesQuerySchema = z.object({
 
 export type RouteCandidatesQuery = z.infer<typeof routeCandidatesQuerySchema>;
 
+/** The same without a session: the user's own runs, or an athlete's */
+export const routeRunsQuerySchema = routeCandidatesQuerySchema.extend({
+  athleteId: z.coerce.number().int().positive().optional(),
+});
+
+export type RouteRunsQuery = z.infer<typeof routeRunsQuerySchema>;
+
 /** An earlier run with a GPS track */
 export interface RouteCandidateDto {
   /** Event of the activity */
@@ -60,7 +67,7 @@ export interface RouteCandidatesDto {
 export const setTrainingRouteDtoSchema = z.union([
   /** Event of the athlete's activity to take the route from */
   z.object({ activityEventId: z.number().int().positive() }).strict(),
-  /** One of the coach's own routes */
+  /** One of the routes the user keeps */
   z.object({ coachRouteId: z.number().int().positive() }).strict(),
 ]);
 
@@ -71,7 +78,7 @@ export type RoutePoint = [number, number, number | null];
 
 /** The route planned for a session */
 export interface TrainingRouteDto {
-  /** Name of the activity, or of the coach's route, it was taken from */
+  /** Name of the activity, or of the kept route, it was taken from */
   name: string;
   /** Metres */
   distance: number;
@@ -80,6 +87,6 @@ export interface TrainingRouteDto {
   points: RoutePoint[];
   /** Who the track comes from, when they must be named */
   source: string | null;
-  /** When the athlete ran it; null for a route of the coach */
+  /** When the athlete ran it; null for a kept route */
   recordedAt: Date | null;
 }

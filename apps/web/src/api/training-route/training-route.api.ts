@@ -9,6 +9,9 @@ import type {
 
 export type RouteFilters = Omit<RouteCandidatesQuery, 'cursor'>;
 
+/** Whose runs: a saved session's athlete, an athlete, or else the user */
+export type RunOwner = { eventId?: number; athleteId?: number };
+
 export class TrainingRouteAPI {
   static async getRoute(eventId: number): Promise<TrainingRouteDto | null> {
     const res = await client.get(routes.event.route(eventId));
@@ -23,9 +26,9 @@ export class TrainingRouteAPI {
     return res.data;
   }
 
-  /** The runs of the session's athlete; without a session, the user's own */
+  /** The runs of the session's athlete, or of one before it is saved */
   static async getCandidates(
-    eventId: number | undefined,
+    { eventId, athleteId }: RunOwner,
     filters: RouteFilters,
     cursor?: number,
   ): Promise<RouteCandidatesDto> {
@@ -33,7 +36,7 @@ export class TrainingRouteAPI {
       eventId === undefined
         ? routes.coachRoute.runs
         : routes.event.routeCandidates(eventId),
-      { params: { ...filters, cursor } },
+      { params: { ...filters, athleteId, cursor } },
     );
     return res.data;
   }

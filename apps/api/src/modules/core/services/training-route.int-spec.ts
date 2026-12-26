@@ -411,7 +411,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
       expect(await library.list(coach)).toMatchObject([{ name: 'Secret' }]);
     });
 
-    it('is for those who coach: an athlete plans with their own runs', async () => {
+    it('serves an athlete too, in their own sessions', async () => {
       const { coachRouteId, name } = await library.upload(
         athlete,
         // As multer hands over “Höhe.gpx”
@@ -419,9 +419,21 @@ describe('the route of a planned run (PostgreSQL)', () => {
         {},
       );
       expect(name).toBe('Höhe');
-      await expect(
-        routes.set(athlete, TRAINING_EVENT_ID, { coachRouteId }),
-      ).rejects.toThrow(NotFoundException);
+      expect(
+        await routes.set(athlete, TRAINING_EVENT_ID, { coachRouteId }),
+      ).toMatchObject({ name: 'Höhe', recordedAt: null });
+    });
+
+    it('lists the runs of an athlete before their session is saved', async () => {
+      await addRun({ name: 'Theirs' });
+      const names = async (user: AuthUser, athleteId?: number) =>
+        (await library.listRuns(user, { athleteId })).runs.map(
+          ({ name }) => name,
+        );
+      expect(await names(coach, DELETED_ATHLETE_ID)).toEqual(['Theirs']);
+      expect(await names(athlete)).toEqual(['Theirs']);
+      expect(await names(coach)).toEqual([]);
+      expect(await names(stranger, DELETED_ATHLETE_ID)).toEqual([]);
     });
 
     it('takes the coach’s own runs, never those of an athlete', async () => {
@@ -432,7 +444,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
         deviceName: 'fenix 8',
       });
       const theirs = await addRun({ name: 'Theirs' });
-      const { runs } = await library.ownRuns(coach, {});
+      const { runs } = await library.listRuns(coach, {});
       expect(runs.map(({ name }) => name)).toEqual(['My run']);
       await expect(
         library.createFromRun(coach, { activityEventId: theirs }),

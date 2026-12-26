@@ -1,8 +1,8 @@
-import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
 import {
   TrainingRouteAPI,
   useGetTrainingRouteQuery,
   useRemoveTrainingRouteMutation,
+  useSetTrainingRouteMutation,
 } from '@/api/training-route';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -14,6 +14,7 @@ import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { routeSource } from '../coach-routes/route-preview';
 import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
 import { Button } from '../ui/button';
@@ -22,7 +23,7 @@ import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-/** Where to run a planned session, from an earlier run or a coach's routes */
+/** Where to run a planned session, from an earlier run or a kept route */
 export function TrainingRouteCard({ eventId }: { eventId: number }) {
   const facts = useRouteFacts();
   const native = isCapacitor();
@@ -34,8 +35,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
     isError,
     refetch,
   } = useGetTrainingRouteQuery(eventId);
-  const { data: athletes } = useGetMyCoachedAthletesQuery();
-  const isCoach = Boolean(athletes?.length);
+  const saving = useSetTrainingRouteMutation();
   const removal = useRemoveTrainingRouteMutation();
   const polyline = useMemo(
     () => route?.points.map(([lat, lon]) => [lat, lon]),
@@ -145,9 +145,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              {isCoach
-                ? m.training_route_hint_coach()
-                : m.training_route_hint()}
+              {m.training_route_hint_any()}
             </p>
             <Button
               variant="outline"
@@ -156,18 +154,29 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
               data-choose-route
             >
               <MapPinned />
-              {isCoach
-                ? m.training_route_choose_any()
-                : m.training_route_choose()}
+              {m.training_route_choose_any()}
             </Button>
           </>
         )}
       </CardContent>
       <TrainingRouteDialog
-        eventId={eventId}
-        isCoach={isCoach}
+        owner={{ eventId }}
         open={choosing}
         onClose={() => setChoosing(false)}
+        isSaving={saving.isPending}
+        manageLink
+        onUse={(picked) =>
+          saving.mutate(
+            { eventId, body: routeSource(picked) },
+            {
+              onSuccess: () => {
+                toast.success(m.training_route_saved());
+                setChoosing(false);
+              },
+              onError: () => toast.error(m.training_route_failed()),
+            },
+          )
+        }
       />
     </Card>
   );

@@ -3,7 +3,11 @@ import { useGetEventStreamQuery } from '@/api/event';
 import { m } from '@/paraglide/messages';
 import { type ReactNode, useMemo } from 'react';
 
-import type { CoachRouteDto, RouteCandidateDto } from '@openathlete/shared';
+import type {
+  CoachRouteDto,
+  RouteCandidateDto,
+  SetTrainingRouteDto,
+} from '@openathlete/shared';
 
 import { Map } from '../map/map';
 import {
@@ -19,8 +23,14 @@ import { useRouteFacts } from './use-route-facts';
 const PREVIEW_POINTS = 600;
 const PREVIEW_KEYS = ['latlng'];
 
-/** A run, or a route the coach keeps */
+/** A run, or a route the user keeps */
 export type PickedRoute = RouteCandidateDto | CoachRouteDto;
+
+/** What the API plans it from */
+export const routeSource = (route: PickedRoute): SetTrainingRouteDto =>
+  'coachRouteId' in route
+    ? { coachRouteId: route.coachRouteId }
+    : { activityEventId: route.eventId };
 
 type Props = {
   route: PickedRoute;
