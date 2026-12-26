@@ -340,6 +340,14 @@ export class AccountExportService {
         orderBy: { coachRouteId: 'asc' },
       }),
     );
+    // That a route planning key is saved, never the key
+    write(
+      'routingService',
+      await this.prisma.routingCredential.findUnique({
+        where: { userId },
+        select: { apiKeyHint: true, createdAt: true },
+      }),
+    );
     // What the images in notes and messages are; their ids are those the
     // texts reference
     write(

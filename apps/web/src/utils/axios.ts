@@ -155,6 +155,10 @@ export const routes = {
     run: '/coach-route/run',
     runs: '/coach-route/runs',
   },
+  routingService: {
+    root: '/routing-service',
+    refresh: '/routing-service/refresh',
+  },
   files: {
     uploadImage: '/files/images',
     get: (fileId: string) => `/files/${fileId}`,

@@ -1,0 +1,83 @@
+import axios from 'axios';
+
+import {
+  RoutingServiceClient,
+  readRoutingAnswer,
+} from './routing-service.client';
+
+describe('readRoutingAnswer', () => {
+  it('reads what is left from the headers', () => {
+    expect(
+      readRoutingAnswer(
+        'directions',
+        200,
+        {
+          'x-ratelimit-limit': '2000',
+          'x-ratelimit-remaining': '1987',
+          'x-ratelimit-reset': '1798372800',
+        },
+        {},
+      ),
+    ).toEqual({
+      use: 'directions',
+      outcome: 'answered',
+      limit: 2000,
+      remaining: 1987,
+      resetsAt: new Date(1798372800 * 1000).toISOString(),
+    });
+  });
+
+  it('claims nothing the service did not say', () => {
+    expect(
+      readRoutingAnswer(
+        'geocoding',
+        200,
+        { 'x-ratelimit-remaining': '-1', 'x-ratelimit-reset': 'soon' },
+        {},
+      ),
+    ).toMatchObject({ limit: null, remaining: null, resetsAt: null });
+  });
+
+  it.each([
+    [401, 'Authorization field missing', 'rejected'],
+    [403, 'Access to this API has been disallowed', 'rejected'],
+    [403, 'Quota exceeded', 'exhausted'],
+    [429, 'Rate limit exceeded', 'busy'],
+    [502, 'Bad gateway', 'unavailable'],
+  ])('tells %i "%s" apart as %s', (status, error, outcome) => {
+    expect(readRoutingAnswer('directions', status, {}, { error }).outcome).toBe(
+      outcome,
+    );
+  });
+});
+
+describe('RoutingServiceClient', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('sends the key in a header, never in the address', async () => {
+    const request = jest
+      .spyOn(axios, 'request')
+      .mockResolvedValue({ status: 200, headers: {}, data: {} });
+
+    await new RoutingServiceClient().check('my-secret-key');
+
+    expect(request).toHaveBeenCalledTimes(3);
+    for (const [config] of request.mock.calls) {
+      expect(config.headers).toEqual({ Authorization: 'my-secret-key' });
+      expect(JSON.stringify([config.url, config.params])).not.toContain(
+        'my-secret-key',
+      );
+    }
+  });
+
+  it('reports a failed connection without the error', async () => {
+    jest.spyOn(axios, 'request').mockRejectedValue(new Error('my-secret-key'));
+
+    const checks = await new RoutingServiceClient().check('my-secret-key');
+
+    expect(checks.map((check) => check.outcome)).toEqual(
+      Array(3).fill('unavailable'),
+    );
+    expect(JSON.stringify(checks)).not.toContain('my-secret-key');
+  });
+});
