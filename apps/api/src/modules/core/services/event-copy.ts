@@ -172,8 +172,7 @@ export function copyTo(
             steps && {
               workout: { create: mapWorkoutDtoToPrisma({ steps }) },
             }),
-          // Where an athlete runs is theirs: copying a session never hands it to
-          // another one, a coach has to choose the route for them
+          // Where an athlete runs is theirs: never handed to another one
           ...(route &&
             target.athleteId &&
             target.athleteId === event.athleteId && {

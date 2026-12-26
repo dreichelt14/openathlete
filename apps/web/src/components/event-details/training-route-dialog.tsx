@@ -1,4 +1,3 @@
-import { useGetMyAthleteQuery } from '@/api/athlete';
 import { useGetEventStreamQuery } from '@/api/event';
 import {
   type RouteFilters,
@@ -20,7 +19,6 @@ import {
   SPORT_TYPE,
 } from '@openathlete/shared';
 
-import { useCoachedAthletes } from '../clubs/use-coached-athletes';
 import { Map } from '../map/map';
 import { Button } from '../ui/button';
 import { ChoiceChip } from '../ui/choice-chip';
@@ -69,47 +67,22 @@ function toMetres(typed: string, metresPerUnit: number): number | undefined {
     : undefined;
 }
 
-type Props = {
-  eventId: number;
-  /** Who the session is planned for */
-  athleteId: number;
-  open: boolean;
-  onClose: () => void;
-};
+type Props = { eventId: number; open: boolean; onClose: () => void };
 
-/**
- * Earlier runs with GPS: filter, look at one, take its route. The athlete has
- * their own; a coach also has those of everyone they coach, and theirs.
- */
-export function TrainingRouteDialog({ open, onClose, ...picker }: Props) {
+/** The athlete's earlier runs with GPS: filter, look at one, take its route */
+export function TrainingRouteDialog({ eventId, open, onClose }: Props) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent mobileFullscreen className="sm:max-w-xl">
         {/* Mounted with the dialog: it opens on a fresh list */}
-        <RoutePicker {...picker} onClose={onClose} />
+        <RoutePicker eventId={eventId} onClose={onClose} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function RoutePicker({ eventId, athleteId, onClose }: Omit<Props, 'open'>) {
+function RoutePicker({ eventId, onClose }: Omit<Props, 'open'>) {
   const units = useUnits();
-  const coached = useCoachedAthletes();
-  const { data: me } = useGetMyAthleteQuery();
-  const [athlete, setAthlete] = useState<number | 'all'>(athleteId);
-  // The API decides; this only shows a coach what they can ask for
-  const runners =
-    me?.athleteId !== athleteId &&
-    coached.some((runner) => runner.athleteId === athleteId)
-      ? [
-          ...(me
-            ? [{ athleteId: me.athleteId, name: m.training_route_my_runs() }]
-            : []),
-          ...coached,
-        ]
-      : [];
-  const runnerName = (id: number) =>
-    runners.find((runner) => runner.athleteId === id)?.name;
   const [fields, setFields] = useState(NO_FIELDS);
   const [typed, setTyped] = useState(NO_FIELDS);
   const [sport, setSport] = useState<RouteFilters['sport']>();
@@ -126,7 +99,6 @@ function RoutePicker({ eventId, athleteId, onClose }: Omit<Props, 'open'>) {
   const metresPerElevation =
     units.unitSystem === 'IMPERIAL' ? METERS_PER_FOOT : 1;
   const candidates = useRouteCandidatesQuery(eventId, {
-    athlete: athlete === athleteId ? undefined : athlete,
     name: typed.name.trim() || undefined,
     sport,
     since,
@@ -139,7 +111,6 @@ function RoutePicker({ eventId, athleteId, onClose }: Omit<Props, 'open'>) {
 
   const facts = (run: RouteCandidateDto) =>
     [
-      athlete === 'all' && runnerName(run.athleteId),
       new Date(run.startDate).toLocaleDateString(getDateLocale(getLocale()), {
         day: 'numeric',
         month: 'short',
@@ -158,7 +129,6 @@ function RoutePicker({ eventId, athleteId, onClose }: Omit<Props, 'open'>) {
         eventId={eventId}
         run={selected}
         facts={facts(selected)}
-        shared={selected.athleteId !== athleteId}
         onBack={() => setSelected(null)}
         onClose={onClose}
       />
@@ -197,35 +167,6 @@ function RoutePicker({ eventId, athleteId, onClose }: Omit<Props, 'open'>) {
         <DialogDescription>{m.training_route_hint()}</DialogDescription>
       </DialogHeader>
       <div className="min-w-0 space-y-3">
-        {runners.length > 1 && (
-          <Select
-            value={String(athlete)}
-            onValueChange={(next) =>
-              setAthlete(next === 'all' ? 'all' : Number(next))
-            }
-          >
-            <SelectTrigger
-              className="min-h-11 w-full"
-              aria-label={m.training_route_runs_of()}
-              data-route-runner
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {m.training_route_all_runners()}
-              </SelectItem>
-              {runners.map((runner) => (
-                <SelectItem
-                  key={runner.athleteId}
-                  value={String(runner.athleteId)}
-                >
-                  {runner.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
         <Input
           type="search"
           maxLength={100}
@@ -357,15 +298,12 @@ function RoutePreview({
   eventId,
   run,
   facts,
-  shared,
   onBack,
   onClose,
 }: {
   eventId: number;
   run: RouteCandidateDto;
   facts: string;
-  /** Someone else than the athlete of the session ran it */
-  shared: boolean;
   onBack: () => void;
   onClose: () => void;
 }) {
@@ -389,11 +327,6 @@ function RoutePreview({
       ) : (
         <p className="py-6 text-center text-sm text-muted-foreground">
           {m.training_route_load_failed()}
-        </p>
-      )}
-      {shared && (
-        <p className="text-sm text-muted-foreground" data-route-shared>
-          {m.training_route_shared_hint()}
         </p>
       )}
       <DialogFooter>

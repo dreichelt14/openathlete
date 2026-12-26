@@ -21,14 +21,8 @@ import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-type Props = {
-  event: { eventId: number; name: string; startDate: Date };
-  athleteId: number;
-};
-
 /** Where to run a planned session, taken from an earlier run */
-export function TrainingRouteCard({ event, athleteId }: Props) {
-  const { eventId } = event;
+export function TrainingRouteCard({ eventId }: { eventId: number }) {
   const units = useUnits();
   const native = isCapacitor();
   const [choosing, setChoosing] = useState(false);
@@ -52,10 +46,7 @@ export function TrainingRouteCard({ event, athleteId }: Props) {
     setExporting(true);
     try {
       const name = activityFileName(
-        {
-          name: route.name ?? event.name,
-          startDate: route.recordedAt ?? event.startDate,
-        },
+        { name: route.name, startDate: route.recordedAt },
         'gpx',
       );
       const blob = await TrainingRouteAPI.getRouteGpx(eventId);
@@ -105,15 +96,13 @@ export function TrainingRouteCard({ event, athleteId }: Props) {
               </p>
               <p className="text-sm break-words text-muted-foreground">
                 {[
-                  route.name && route.recordedAt
-                    ? m.training_route_from({
-                        name: route.name,
-                        date: new Date(route.recordedAt).toLocaleDateString(
-                          getDateLocale(getLocale()),
-                          { day: 'numeric', month: 'short', year: 'numeric' },
-                        ),
-                      })
-                    : m.training_route_from_coach(),
+                  m.training_route_from({
+                    name: route.name,
+                    date: new Date(route.recordedAt).toLocaleDateString(
+                      getDateLocale(getLocale()),
+                      { day: 'numeric', month: 'short', year: 'numeric' },
+                    ),
+                  }),
                   route.source,
                 ]
                   .filter(Boolean)
@@ -168,7 +157,6 @@ export function TrainingRouteCard({ event, athleteId }: Props) {
       </CardContent>
       <TrainingRouteDialog
         eventId={eventId}
-        athleteId={athleteId}
         open={choosing}
         onClose={() => setChoosing(false)}
       />

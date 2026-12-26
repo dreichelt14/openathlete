@@ -98,15 +98,11 @@ export class TrainingRouteController {
   @ApiOperation({
     summary: 'Earlier runs a planned run can take its route from',
     description:
-      "The athlete's running and trail running activities with a GPS track, newest first, 20 at a time. A coach can ask for those of another athlete they coach, their own, or `all` of them with `athlete`; an athlete only has their own. Distances and elevation gains are in metres. `nextCursor` is the `cursor` of the next page, null on the last one.",
+      "The athlete's running and trail running activities with a GPS track, newest first, 20 at a time. Distances and elevation gains are in metres. `nextCursor` is the `cursor` of the next page, null on the last one.",
   })
   @ApiResponse({ status: 200, description: 'The runs' })
   @ApiResponse({ status: 400, description: 'Not a run, or a wrong filter' })
-  @ApiResponse({
-    status: 404,
-    description:
-      'No such training to change, or no athlete whose runs it can take',
-  })
+  @ApiResponse({ status: 404, description: 'No such training to change' })
   candidates(
     @JwtUser() user: AuthUser,
     @Param('eventId', ParseIntPipe) eventId: number,
@@ -120,7 +116,7 @@ export class TrainingRouteController {
   @ApiOperation({
     summary: 'Plan the route of an earlier run for a training',
     description:
-      "Copies the way of one of the athlete's own runs, simplified and without times or heart rate, in place of any route already planned. A coach can also take a run of another athlete they coach, or their own: `name` and `recordedAt` are then null, and the route goes when the account of whoever ran it is deleted. Deleting the run later keeps the route.",
+      "Copies the way of one of the athlete's own runs, simplified and without times or heart rate, in place of any route already planned. Deleting the run later keeps the route.",
   })
   @ApiResponse({ status: 200, description: '`route`, as planned' })
   @ApiResponse({ status: 400, description: 'Not a run, or no GPS track' })

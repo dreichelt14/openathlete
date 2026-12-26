@@ -21,31 +21,31 @@ model Event {
 
   // fields
   /// Event start date and time
-  startDate      DateTime     @map("start_date")
+  startDate     DateTime     @map("start_date")
   /// Event end date and time
-  endDate        DateTime     @map("end_date")
+  endDate       DateTime     @map("end_date")
   /// Event name/title
-  name           String
+  name          String
   /// Event type: TRAINING, COMPETITION, NOTE, or ACTIVITY
-  type           EventType
+  type          EventType
   /// Shared by the occurrences of a repeated session, to edit or delete
   /// one and the following ones together
-  seriesId       String?      @map("series_id")
+  seriesId      String?      @map("series_id")
   /// Shared by the sessions a coach planned for several athletes at once,
   /// to undo the whole operation
-  batchId        String?      @map("batch_id")
+  batchId       String?      @map("batch_id")
   /// The club session this occurrence comes from; the club creates and
   /// removes these events
-  clubSession    ClubSession? @relation(fields: [clubSessionId], references: [clubSessionId], onDelete: SetNull)
-  clubSessionId  Int?         @map("club_session_id")
+  clubSession   ClubSession? @relation(fields: [clubSessionId], references: [clubSessionId], onDelete: SetNull)
+  clubSessionId Int?         @map("club_session_id")
   /// Who put the event in the calendar: the athlete or one of their coaches.
   /// Null for imported activities, club sessions and events planned before
   /// it was recorded
-  createdBy      User?        @relation("EventsCreated", fields: [createdById], references: [userId], onDelete: SetNull)
-  createdById    Int?         @map("created_by_id")
+  createdBy     User?        @relation("EventsCreated", fields: [createdById], references: [userId], onDelete: SetNull)
+  createdById   Int?         @map("created_by_id")
   /// When the athlete or coach changed a session that came from a training
   /// plan: moving or updating the plan leaves it as they made it
-  planModifiedAt DateTime?    @map("plan_modified_at")
+  planModifiedAt DateTime? @map("plan_modified_at")
 
   // relationships
   activityChatNotices ActivityChatNotice[]
@@ -93,27 +93,27 @@ model EventTraining {
   /// Sport type for this training session
   sport             SportType
   /// Training description/notes
-  description       String              @default("")
+  description       String    @default("")
   /// Intent of the session, independent of workout steps and training zones
   objectives        TrainingObjective[] @default([])
   /// Goal distance in meters (optional)
-  goalDistance      Float?              @map("goal_distance")
+  goalDistance      Float?    @map("goal_distance")
   /// Goal elevation gain in meters (optional)
-  goalElevationGain Float?              @map("goal_elevation_gain")
+  goalElevationGain Float?    @map("goal_elevation_gain")
   /// Goal duration in seconds (optional)
-  goalDuration      Int?                @map("goal_duration")
+  goalDuration      Int?      @map("goal_duration")
   /// Goal Rate of Perceived Exertion (0.0-1.0 scale, optional)
-  goalRpe           Float?              @map("goal_rpe")
+  goalRpe           Float?    @map("goal_rpe")
   /// Estimated training load (TRIMP) for this session (optional)
-  estimatedLoad     Float?              @map("estimated_load")
+  estimatedLoad     Float?    @map("estimated_load")
   /// Set when the athlete marked the session done without a recording
   /// (gym, forgotten watch): it counts as done, with no pace, heart rate or
   /// load. A linked activity takes precedence over it
-  doneAt            DateTime?           @map("done_at")
+  doneAt            DateTime? @map("done_at")
   /// What the athlete reported then: seconds, RPE (0.0-1.0) and a note
-  doneDuration      Int?                @map("done_duration")
-  doneRpe           Float?              @map("done_rpe")
-  doneNote          String?             @map("done_note")
+  doneDuration      Int?      @map("done_duration")
+  doneRpe           Float?    @map("done_rpe")
+  doneNote          String?   @map("done_note")
 
   // relationships
   event             Event          @relation(fields: [eventId], references: [eventId])
@@ -136,32 +136,27 @@ model TrainingRoute {
   trainingRouteId Int @id @default(autoincrement()) @map("training_route_id")
 
   // fields
-  /// Name of the activity it was taken from; null when someone else ran it
-  name          String?
+  /// Name of the activity it was taken from
+  name          String
   /// Distance in meters, as recorded
   distance      Float
   /// Elevation gain in meters, as recorded
-  elevationGain Float     @map("elevation_gain")
+  elevationGain Float    @map("elevation_gain")
   /// Simplified track: [[latitude, longitude, altitude or null], ...]
   points        Json
   /// Who the track comes from when they must be named ("Garmin fenix 8")
   source        String?
-  /// Day the route was run; null when someone else ran it
-  recordedAt    DateTime? @map("recorded_at")
+  /// Day the route was run
+  recordedAt    DateTime @map("recorded_at")
 
   // relationships
   training        EventTraining @relation(fields: [eventTrainingId], references: [eventTrainingId], onDelete: Cascade)
   eventTrainingId Int           @unique @map("event_training_id")
-  /// Who ran it, when a coach took it from someone else than the athlete of the
-  /// session. Never sent to anyone: it makes the route go with their account
-  sourceAthlete   Athlete?      @relation(fields: [sourceAthleteId], references: [athleteId], onDelete: Cascade)
-  sourceAthleteId Int?          @map("source_athlete_id")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@index([sourceAthleteId])
   @@map("training_route")
 }
 
