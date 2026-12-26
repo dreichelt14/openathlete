@@ -10,7 +10,7 @@ import { type RouteFilters, TrainingRouteAPI } from './training-route.api';
 
 const trainingRouteKeys = {
   route: (eventId: number) => ['TrainingRouteAPI.getRoute', eventId],
-  candidates: (eventId: number, filters: RouteFilters) => [
+  candidates: (eventId: number | undefined, filters: RouteFilters) => [
     'TrainingRouteAPI.getCandidates',
     eventId,
     filters,
@@ -24,7 +24,7 @@ export const useGetTrainingRouteQuery = (eventId: number) =>
   });
 
 export const useRouteCandidatesQuery = (
-  eventId: number,
+  eventId: number | undefined,
   filters: RouteFilters,
 ) =>
   useInfiniteQuery({

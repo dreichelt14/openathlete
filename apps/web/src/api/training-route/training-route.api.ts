@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import type {
   RouteCandidatesDto,
   RouteCandidatesQuery,
+  SetTrainingRouteDto,
   TrainingRouteDto,
 } from '@openathlete/shared';
 
@@ -22,27 +23,29 @@ export class TrainingRouteAPI {
     return res.data;
   }
 
+  /** The runs of the session's athlete; without a session, the user's own */
   static async getCandidates(
-    eventId: number,
+    eventId: number | undefined,
     filters: RouteFilters,
     cursor?: number,
   ): Promise<RouteCandidatesDto> {
-    const res = await client.get(routes.event.routeCandidates(eventId), {
-      params: { ...filters, cursor },
-    });
+    const res = await client.get(
+      eventId === undefined
+        ? routes.coachRoute.runs
+        : routes.event.routeCandidates(eventId),
+      { params: { ...filters, cursor } },
+    );
     return res.data;
   }
 
   static async setRoute({
     eventId,
-    activityEventId,
+    body,
   }: {
     eventId: number;
-    activityEventId: number;
+    body: SetTrainingRouteDto;
   }): Promise<TrainingRouteDto> {
-    const res = await client.put(routes.event.route(eventId), {
-      activityEventId,
-    });
+    const res = await client.put(routes.event.route(eventId), body);
     return res.data.route;
   }
 

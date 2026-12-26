@@ -1,9 +1,9 @@
+import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
 import {
   TrainingRouteAPI,
   useGetTrainingRouteQuery,
   useRemoveTrainingRouteMutation,
 } from '@/api/training-route';
-import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { isCapacitor } from '@/utils/capacitor';
@@ -14,6 +14,7 @@ import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -21,9 +22,9 @@ import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-/** Where to run a planned session, taken from an earlier run */
+/** Where to run a planned session, from an earlier run or a coach's routes */
 export function TrainingRouteCard({ eventId }: { eventId: number }) {
-  const units = useUnits();
+  const facts = useRouteFacts();
   const native = isCapacitor();
   const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -33,6 +34,8 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
     isError,
     refetch,
   } = useGetTrainingRouteQuery(eventId);
+  const { data: athletes } = useGetMyCoachedAthletesQuery();
+  const isCoach = Boolean(athletes?.length);
   const removal = useRemoveTrainingRouteMutation();
   const polyline = useMemo(
     () => route?.points.map(([lat, lon]) => [lat, lon]),
@@ -46,7 +49,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
     setExporting(true);
     try {
       const name = activityFileName(
-        { name: route.name, startDate: route.recordedAt },
+        { name: route.name, startDate: route.recordedAt ?? new Date() },
         'gpx',
       );
       const blob = await TrainingRouteAPI.getRouteGpx(eventId);
@@ -91,18 +94,19 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
             />
             <div className="space-y-1">
               <p className="font-medium tabular-nums">
-                {units.formatDist(route.distance)} {units.distanceUnit} ·{' '}
-                {units.elevation(route.elevationGain)} {units.elevationLabel} ↑
+                {facts({ ...route, source: null })}
               </p>
               <p className="text-sm break-words text-muted-foreground">
                 {[
-                  m.training_route_from({
-                    name: route.name,
-                    date: new Date(route.recordedAt).toLocaleDateString(
-                      getDateLocale(getLocale()),
-                      { day: 'numeric', month: 'short', year: 'numeric' },
-                    ),
-                  }),
+                  route.recordedAt
+                    ? m.training_route_from({
+                        name: route.name,
+                        date: new Date(route.recordedAt).toLocaleDateString(
+                          getDateLocale(getLocale()),
+                          { day: 'numeric', month: 'short', year: 'numeric' },
+                        ),
+                      })
+                    : route.name,
                   route.source,
                 ]
                   .filter(Boolean)
@@ -141,7 +145,9 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              {m.training_route_hint()}
+              {isCoach
+                ? m.training_route_hint_coach()
+                : m.training_route_hint()}
             </p>
             <Button
               variant="outline"
@@ -150,13 +156,16 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
               data-choose-route
             >
               <MapPinned />
-              {m.training_route_choose()}
+              {isCoach
+                ? m.training_route_choose_any()
+                : m.training_route_choose()}
             </Button>
           </>
         )}
       </CardContent>
       <TrainingRouteDialog
         eventId={eventId}
+        isCoach={isCoach}
         open={choosing}
         onClose={() => setChoosing(false)}
       />
