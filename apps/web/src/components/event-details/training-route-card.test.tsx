@@ -23,6 +23,9 @@ vi.mock('@/api/event', () => ({
 }));
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
+vi.mock('../route-planner/plan-route-button', () => ({
+  PlanRouteButton: () => null,
+}));
 vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
@@ -51,6 +54,11 @@ const route: TrainingRouteDto = {
   recordedAt: new Date('2026-10-01T08:00:00Z'),
 };
 
+const props = {
+  athleteId: 1,
+  session: { name: 'Easy run', sport: SPORT_TYPE.RUNNING, steps: [] },
+};
+
 describe('the route of a session', () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -76,7 +84,7 @@ describe('the route of a session', () => {
       root.render(
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter>
-            <TrainingRouteCard eventId={7} />
+            <TrainingRouteCard {...props} eventId={7} />
           </MemoryRouter>
         </QueryClientProvider>,
       ),
@@ -103,6 +111,7 @@ describe('the route of a session', () => {
             sport: SPORT_TYPE.RUNNING,
             distance: 8200,
             elevationGain: 45,
+            averageSpeed: 3,
             source: 'Garmin fenix 8',
           },
         ],
@@ -220,7 +229,7 @@ describe('the route of a session', () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <TrainingRouteCard eventId={7} />
+          <TrainingRouteCard {...props} eventId={7} />
         </QueryClientProvider>,
       ),
     );

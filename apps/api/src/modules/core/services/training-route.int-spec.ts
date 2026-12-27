@@ -183,6 +183,8 @@ describe('the route of a planned run (PostgreSQL)', () => {
     await addRun({ name: 'Coach', day: 9, athleteId: COACH_ATHLETE_ID });
 
     expect(await names()).toEqual(['Trail', 'Old']);
+    const { runs } = await routes.candidates(athlete, TRAINING_EVENT_ID, {});
+    expect(runs[0].averageSpeed).toBe(3);
     // The coach plans with the runs of the athlete, not with their own
     expect(await names({}, coach)).toEqual(['Trail', 'Old']);
   });

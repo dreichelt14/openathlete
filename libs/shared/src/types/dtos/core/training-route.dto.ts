@@ -53,6 +53,8 @@ export interface RouteCandidateDto {
   distance: number;
   /** Metres */
   elevationGain: number;
+  /** m/s */
+  averageSpeed: number;
   /** Who the recording comes from, when they must be named */
   source: string | null;
 }

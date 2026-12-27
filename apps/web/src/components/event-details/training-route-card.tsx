@@ -14,17 +14,27 @@ import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { routeSource } from '../coach-routes/picked-route';
+import { type PickedRoute, routeSource } from '../coach-routes/picked-route';
 import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
+import { PlanRouteButton } from '../route-planner/plan-route-button';
+import type { PlannedSession } from '../route-planner/session-preset';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-/** Where to run a planned session, from an earlier run or a kept route */
-export function TrainingRouteCard({ eventId }: { eventId: number }) {
+type Props = {
+  eventId: number;
+  /** Whose session it is */
+  athleteId: number;
+  /** What a new route is planned from */
+  session: PlannedSession;
+};
+
+/** Where to run a session: an earlier run, a kept route, or one planned now */
+export function TrainingRouteCard({ eventId, athleteId, session }: Props) {
   const facts = useRouteFacts();
   const native = isCapacitor();
   const [choosing, setChoosing] = useState(false);
@@ -40,6 +50,21 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
   const polyline = useMemo(
     () => route?.points.map(([lat, lon]) => [lat, lon]),
     [route],
+  );
+
+  const use = (picked: PickedRoute) =>
+    saving.mutate(
+      { eventId, body: routeSource(picked) },
+      {
+        onSuccess: () => {
+          toast.success(m.training_route_saved());
+          setChoosing(false);
+        },
+        onError: () => toast.error(m.training_route_failed()),
+      },
+    );
+  const plan = (
+    <PlanRouteButton session={session} athleteId={athleteId} onPlanned={use} />
   );
 
   // The web view of the apps has no download folder: the share sheet takes the
@@ -128,6 +153,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
               <Button variant="outline" onClick={() => setChoosing(true)}>
                 {m.training_route_change()}
               </Button>
+              {plan}
               <Button
                 variant="ghost"
                 isLoading={removal.isPending}
@@ -147,15 +173,17 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
             <p className="text-sm text-muted-foreground">
               {m.training_route_hint_any()}
             </p>
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={() => setChoosing(true)}
-              data-choose-route
-            >
-              <MapPinned />
-              {m.training_route_choose_any()}
-            </Button>
+            <div className="grid gap-2 md:grid-cols-2">
+              <Button
+                variant="outline"
+                onClick={() => setChoosing(true)}
+                data-choose-route
+              >
+                <MapPinned />
+                {m.training_route_choose_any()}
+              </Button>
+              {plan}
+            </div>
           </>
         )}
       </CardContent>
@@ -165,18 +193,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
         onClose={() => setChoosing(false)}
         isSaving={saving.isPending}
         manageLink
-        onUse={(picked) =>
-          saving.mutate(
-            { eventId, body: routeSource(picked) },
-            {
-              onSuccess: () => {
-                toast.success(m.training_route_saved());
-                setChoosing(false);
-              },
-              onError: () => toast.error(m.training_route_failed()),
-            },
-          )
-        }
+        onUse={use}
       />
     </Card>
   );

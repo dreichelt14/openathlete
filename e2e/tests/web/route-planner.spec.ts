@@ -1,7 +1,9 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { createAthlete } from '../../support/api';
+import { importRecentRun } from '../../support/activities';
+import { apiHeaders, createAthlete } from '../../support/api';
 import { signIn } from '../../support/browser';
+import { API_URL } from '../../support/env';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -57,7 +59,13 @@ async function playService(page: Page, state = 'connected') {
       json: [{ label: 'Altmarkt, Dresden', point: [51.05, 13.73] }],
     }),
   );
-  const asked: { points: number[][]; distance?: number }[] = [];
+  const asked: {
+    points: number[][];
+    distance?: number;
+    minAscent?: number;
+    terrain?: string;
+    trail?: boolean;
+  }[] = [];
   await page.route('**/route-plan', (route) => {
     const body = route.request().postDataJSON();
     asked.push(body);
@@ -167,4 +175,103 @@ test('on a phone the planner points to a computer', async ({
       ),
     ).toBe(true);
   }
+});
+
+/** The start, the loops and a name, in the planner opened from a session */
+async function planLoop(page: Page) {
+  const planner = page.getByRole('dialog', { name: 'Plan a route' });
+  await planner.getByLabel('Start', { exact: true }).fill('Altmarkt');
+  await planner.getByLabel('Start', { exact: true }).press('Enter');
+  await planner.getByRole('button', { name: 'Altmarkt, Dresden' }).click();
+  await planner.getByRole('button', { name: 'Suggest loops' }).click();
+  await planner.getByRole('button', { name: 'Use for this session' }).click();
+  await page
+    .getByRole('dialog', { name: 'Save route' })
+    .getByRole('button', { name: 'Save' })
+    .click();
+  await expect(planner).toBeHidden();
+}
+
+test('a route is planned from the time and text of a session', async ({
+  page,
+  request,
+}) => {
+  const asked = await playService(page);
+  const athlete = await createAthlete(request);
+  // 3 m/s, all of them
+  for (const day of [3, 5, 7])
+    await importRecentRun(request, athlete, 'RUNNING', day, 30, `Run ${day}`);
+  const start = new Date();
+  start.setUTCHours(17, 0, 0, 0);
+  const created = await request.post(`${API_URL}/event`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+    data: {
+      type: 'TRAINING',
+      name: 'Hour in the hills',
+      description: 'Easy, on trails, 200 m of climbing',
+      sport: 'RUNNING',
+      goalDuration: 3600,
+      startDate: start.toISOString(),
+      endDate: new Date(start.getTime() + 3600_000).toISOString(),
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+
+  await signIn(page, athlete);
+  await page.goto('/dashboard/calendar?view=week');
+  await page.getByText('Hour in the hills').first().click();
+  const card = page.locator('[data-training-route]');
+  await card.getByRole('button', { name: 'Plan on the map' }).click();
+  const summary = page.locator('[data-session-summary]');
+  await expect(summary).toContainText('about 10.8 km for 1h');
+  await expect(summary).toContainText('recent runs');
+  await expect(summary).toContainText('160–240');
+  await expect(summary).toContainText('trails');
+  await expect(page.getByLabel('Distance (km)')).toHaveValue('10.8');
+  // A stray key does not throw the plan away
+  await page.keyboard.press('Escape');
+  await planLoop(page);
+  expect(asked[0]).toMatchObject({
+    distance: 10_800,
+    minAscent: 160,
+    trail: true,
+  });
+  await expect(card).toContainText('Hour in the hills');
+  await expect(card.locator('.leaflet-container')).toBeVisible();
+
+  // Kept with the session, and among the user's own routes
+  await page.goto('/dashboard/routes');
+  await expect(page.locator('[data-coach-route]')).toHaveText([
+    /Hour in the hills/,
+  ]);
+});
+
+test('a route is planned before its session is saved', async ({
+  page,
+  request,
+}) => {
+  await playService(page);
+  await signIn(page, await createAthlete(request));
+  await page.goto('/dashboard/calendar');
+  const day = page.locator('[data-calendar-day]').nth(9);
+  await day.hover();
+  await day.locator('[data-calendar-day-plan]').click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
+  const form = page.locator('[data-session-composer]');
+  await form.locator('[data-session-name]').fill('Flat hour');
+  await form.locator('[data-sport-chip="RUNNING"]').click();
+  const field = form.locator('[data-route-field]');
+  await field.getByRole('button', { name: 'Plan on the map' }).click();
+  await expect(page.locator('[data-session-summary]')).toContainText('Flat');
+  await planLoop(page);
+
+  // Naming the route has not submitted the session around it
+  await expect(form).toBeVisible();
+  await expect(field).toContainText('Flat hour');
+  const saved = page.waitForResponse(
+    (res) => res.request().method() === 'PUT' && res.url().endsWith('/route'),
+  );
+  await form.locator('[data-event-submit]').click();
+  expect((await saved).status()).toBe(200);
+  await expect(form).toBeHidden();
 });

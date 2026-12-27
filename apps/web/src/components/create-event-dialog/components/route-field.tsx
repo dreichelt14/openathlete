@@ -2,6 +2,8 @@ import { useGetTrainingRouteQuery } from '@/api/training-route';
 import type { PickedRoute } from '@/components/coach-routes/picked-route';
 import { useRouteFacts } from '@/components/coach-routes/use-route-facts';
 import { TrainingRouteDialog } from '@/components/event-details/training-route-dialog';
+import { PlanRouteButton } from '@/components/route-planner/plan-route-button';
+import type { PlannedSession } from '@/components/route-planner/session-preset';
 import { m } from '@/paraglide/messages';
 import { MapPinned } from 'lucide-react';
 import { useState } from 'react';
@@ -17,16 +19,32 @@ type Props = {
   eventId?: number;
   /** Whose earlier runs; the user's own by default */
   athleteId?: number;
+  /** The session as the form has it: a new route is planned from it */
+  session: PlannedSession;
   choice: RouteChoice;
   onChange: (choice: RouteChoice) => void;
 };
 
 /** Where to run, chosen with the rest and saved with the session */
-export function RouteField({ eventId, athleteId, choice, onChange }: Props) {
+export function RouteField({
+  eventId,
+  athleteId,
+  session,
+  choice,
+  onChange,
+}: Props) {
   const facts = useRouteFacts();
   const [choosing, setChoosing] = useState(false);
   const planned = useGetTrainingRouteQuery(eventId);
   const route = choice === undefined ? planned.data : choice;
+  const plan = (
+    <PlanRouteButton
+      session={session}
+      athleteId={athleteId}
+      size={route ? 'sm' : undefined}
+      onPlanned={onChange}
+    />
+  );
 
   return (
     <div className="space-y-2" data-route-field>
@@ -59,6 +77,7 @@ export function RouteField({ eventId, athleteId, choice, onChange }: Props) {
             >
               {m.training_route_change()}
             </Button>
+            {plan}
             <Button
               type="button"
               variant="ghost"
@@ -71,16 +90,19 @@ export function RouteField({ eventId, athleteId, choice, onChange }: Props) {
           </div>
         </div>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full max-md:h-11"
-          onClick={() => setChoosing(true)}
-          data-choose-route
-        >
-          <MapPinned />
-          {m.training_route_choose_any()}
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full max-md:h-11"
+            onClick={() => setChoosing(true)}
+            data-choose-route
+          >
+            <MapPinned />
+            {m.training_route_choose_any()}
+          </Button>
+          {plan}
+        </div>
       )}
       <TrainingRouteDialog
         owner={{ athleteId }}
