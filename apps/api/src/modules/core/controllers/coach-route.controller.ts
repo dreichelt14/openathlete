@@ -149,9 +149,10 @@ export class CoachRouteController {
   @ApiOperation({
     summary: 'Keep a route planned on the map',
     description:
-      'The points of a route from `POST /route-plan`, up to 20,000. They are simplified; distance and elevation gain are worked out from them. Limited to 30 a minute.',
+      "The points of a route from `POST /route-plan`, up to 20,000. They are simplified; distance and elevation gain are worked out from them. `basedOn` names the route it is a changed copy of: the one of a session, for its athlete or a coach who has it among their own, or one of the user's own. Limited to 30 a minute.",
   })
   @ApiResponse({ status: 201, description: 'Kept' })
+  @ApiResponse({ status: 404, description: 'No such route to change' })
   @ApiResponse({ status: 400, description: 'ROUTE_INVALID: it goes nowhere' })
   @ApiResponse({
     status: 409,

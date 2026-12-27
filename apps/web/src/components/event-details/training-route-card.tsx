@@ -17,7 +17,10 @@ import { toast } from 'sonner';
 import { type PickedRoute, routeSource } from '../coach-routes/picked-route';
 import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
-import { PlanRouteButton } from '../route-planner/plan-route-button';
+import {
+  EditRouteButton,
+  PlanRouteButton,
+} from '../route-planner/plan-route-button';
 import type { PlannedSession } from '../route-planner/session-preset';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -153,6 +156,14 @@ export function TrainingRouteCard({ eventId, athleteId, session }: Props) {
               <Button variant="outline" onClick={() => setChoosing(true)}>
                 {m.training_route_change()}
               </Button>
+              {route.editable && (
+                <EditRouteButton
+                  basedOn={{ eventId }}
+                  name={route.name}
+                  session={session}
+                  onPlanned={use}
+                />
+              )}
               {plan}
               <Button
                 variant="ghost"

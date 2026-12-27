@@ -65,10 +65,31 @@ async function playService(page: Page, state = 'connected') {
     minAscent?: number;
     terrain?: string;
     trail?: boolean;
+    kept?: ({ points: number[][] } | null)[];
   }[] = [];
   await page.route('**/route-plan', (route) => {
     const body = route.request().postDataJSON();
     asked.push(body);
+    if (body.kept) {
+      const legs: number[][][] = body.kept.map(
+        (leg: { points: number[][] } | null, i: number) =>
+          leg?.points ?? [
+            [...body.points[i], 120],
+            [...body.points[i + 1], 120],
+          ],
+      );
+      const points = legs.flat();
+      let end = 0;
+      const waypoints = [0, ...legs.map((leg) => (end += leg.length) - 1)];
+      const segments = [[0, points.length - 1, 'unknown']];
+      return route.fulfill({
+        json: {
+          routes: [{ ...loop(1), points, waypoints, segments, surfaces: [] }],
+          compared: 1,
+          nextSeed: 0,
+        },
+      });
+    }
     const through = body.points.length > 1;
     return route.fulfill({
       json: {
@@ -239,11 +260,38 @@ test('a route is planned from the time and text of a session', async ({
   await expect(card).toContainText('Hour in the hills');
   await expect(card.locator('.leaflet-container')).toBeVisible();
 
-  // Kept with the session, and among the user's own routes
-  await page.goto('/dashboard/routes');
-  await expect(page.locator('[data-coach-route]')).toHaveText([
-    /Hour in the hills/,
+  // Changed on the map: only what is around the new point is planned again
+  await card.getByRole('button', { name: 'Edit on the map' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit route' });
+  const save = editor.getByRole('button', { name: 'Save as a new route' });
+  await expect(save).toBeDisabled();
+  expect(asked[1].kept).toHaveLength(1);
+  const map = editor.locator('.leaflet-container');
+  const box = await map.locator('path').first().boundingBox();
+  if (!box) throw new Error('No route on the map');
+  await page.mouse.click(box.x + 60, box.y + box.height / 2);
+  await expect(map.getByTitle('Waypoint 2')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await editor.getByRole('button', { name: 'Calculate route' }).click();
+  await expect(save).toBeEnabled();
+  expect(asked[2].kept?.map((leg) => leg !== null)).toEqual([
+    true,
+    false,
+    false,
+    true,
   ]);
+  await save.click();
+  const name = page.getByRole('dialog', { name: 'Save route' });
+  await expect(name.getByLabel('Name')).toHaveValue(
+    'Hour in the hills (changed)',
+  );
+  await name.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+  await expect(card).toContainText('Hour in the hills (changed)');
+
+  // Kept with the session, and among the user's own routes beside the original
+  await page.goto('/dashboard/routes');
+  await expect(page.locator('[data-coach-route]')).toHaveCount(2);
 });
 
 test('a route is planned before its session is saved', async ({

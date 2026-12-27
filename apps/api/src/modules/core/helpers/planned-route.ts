@@ -145,11 +145,11 @@ function compare(
   return { mismatches, penalty };
 }
 
-/** The service's answer as the app shows it, measured against the wishes */
-export function readRoute(
-  { geometry, properties }: OrsFeature,
-  wanted: PlanRouteDto,
-) {
+/** A way without its measures */
+export type Way = Pick<PlannedRouteDto, 'points' | 'segments' | 'waypoints'>;
+
+/** The service's answer in the app's terms */
+export function readWay({ geometry, properties }: OrsFeature): Way {
   const points = geometry.coordinates.map(
     ([lon, lat, altitude]): RoutePoint => [
       round(lat, 6),
@@ -157,18 +157,87 @@ export function readRoute(
       Number.isFinite(altitude) ? round(altitude, 1) : null,
     ],
   );
+  const segments: Way['segments'] = [];
+  for (const [from, to, value] of properties.extras?.surface?.values ?? [])
+    addSegment(segments, [from, to, groupOf(value)]);
+  return { points, segments, waypoints: properties.way_points ?? [] };
+}
+
+/** Goes on with the last segment on the same ground */
+function addSegment(
+  segments: Way['segments'],
+  [from, to, group]: Way['segments'][number],
+) {
+  const last = segments.at(-1);
+  if (last?.[2] === group && last[1] === from) last[1] = to;
+  else segments.push([from, to, group]);
+}
+
+/**
+ * Moves the altitudes of a new part to those of the parts around it: a watch
+ * and the service's height model are often some metres apart, and the step
+ * would count as a climb.
+ */
+export function levelWith(
+  points: RoutePoint[],
+  before: number | null | undefined,
+  after: number | null | undefined,
+): RoutePoint[] {
+  const known = altitudes(points);
+  if (!known) return points;
+  const gap = (target: number | null | undefined, altitude: number) =>
+    typeof target === 'number' ? target - altitude : undefined;
+  const atEnd = gap(after, known.at(-1)!);
+  const first = gap(before, known[0]) ?? atEnd ?? 0;
+  const last = atEnd ?? first;
+  const at = distances(points);
+  const total = at.at(-1) || 1;
+  return points.map(([lat, lon], i) => [
+    lat,
+    lon,
+    round(known[i] + first + (last - first) * (at[i] / total), 1),
+  ]);
+}
+
+/** One way from several, each beginning where the last one ended */
+export function joinWays(parts: Way[]): Way {
+  const points: RoutePoint[] = [];
+  const segments: Way['segments'] = [];
+  const waypoints = [0];
+  for (const part of parts) {
+    const end = points.at(-1);
+    const [first] = part.points;
+    const meets = end?.[0] === first[0] && end[1] === first[1];
+    const offset = meets ? points.length - 1 : points.length;
+    // The few metres from a point to the way the service starts on
+    if (end && !meets) addSegment(segments, [offset - 1, offset, 'unknown']);
+    points.push(...part.points.slice(meets ? 1 : 0));
+    const ground: Way['segments'] = part.segments.length
+      ? part.segments
+      : [[0, part.points.length - 1, 'unknown']];
+    for (const [from, to, group] of ground)
+      addSegment(segments, [offset + from, offset + to, group]);
+    waypoints.push(...part.waypoints.slice(1).map((index) => offset + index));
+  }
+  return {
+    points,
+    segments: segments.every(([, , group]) => group === 'unknown')
+      ? []
+      : segments,
+    waypoints,
+  };
+}
+
+/** A way as the app shows it, measured against the wishes */
+export function measureRoute(
+  { points, segments, waypoints }: Way,
+  wanted: PlanRouteDto,
+) {
   const at = distances(points);
   const distance = at.at(-1) ?? 0;
-
-  const segments: PlannedRouteDto['segments'] = [];
   const metres: Partial<Record<SurfaceGroup, number>> = {};
-  for (const [from, to, value] of properties.extras?.surface?.values ?? []) {
-    const group = groupOf(value);
-    const last = segments.at(-1);
-    if (last?.[2] === group && last[1] === from) last[1] = to;
-    else segments.push([from, to, group]);
+  for (const [from, to, group] of segments)
     metres[group] = (metres[group] ?? 0) + (at[to] ?? distance) - at[from];
-  }
   const surfaces = (Object.entries(metres) as [SurfaceGroup, number][])
     .map(([group, length]) => ({
       group,
@@ -188,7 +257,7 @@ export function readRoute(
     descent: climb([...points].reverse()),
     surfaces,
     segments,
-    waypoints: properties.way_points ?? [],
+    waypoints,
     preferredShare:
       wanted.surfaces.length && surfaces.length
         ? surfaces
@@ -201,6 +270,10 @@ export function readRoute(
   };
   return { route, penalty };
 }
+
+/** The service's answer, measured */
+export const readRoute = (feature: OrsFeature, wanted: PlanRouteDto) =>
+  measureRoute(readWay(feature), wanted);
 
 /** Best match first: the wishes, then the distance */
 export function rankLoops(

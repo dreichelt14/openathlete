@@ -15,8 +15,13 @@ import {
 
 import {
   type OrsFeature,
+  type Way,
+  joinWays,
+  levelWith,
+  measureRoute,
   rankLoops,
   readRoute,
+  readWay,
 } from '../helpers/planned-route';
 import { RoutingServiceService } from './routing-service.service';
 
@@ -36,6 +41,12 @@ const isPosition = (value: unknown): value is number[] =>
   value.length >= 2 &&
   value.slice(0, 2).every((part) => Number.isFinite(part));
 
+/** The way in each answer that has one */
+const featuresOf = (answers: unknown[]) =>
+  (answers as { features?: OrsFeature[] }[])
+    .flatMap(({ features }) => features?.slice(0, 1) ?? [])
+    .filter(({ geometry }) => geometry?.coordinates?.length > 1);
+
 /** Plans routes with openrouteservice, on the key of whoever asks */
 @Injectable()
 export class RoutePlanService {
@@ -43,6 +54,7 @@ export class RoutePlanService {
 
   /** Loops from one point, or the way through several in their order */
   async plan(userId: number, wanted: PlanRouteDto): Promise<RoutePlanDto> {
+    if (wanted.kept) return this.change(userId, wanted, wanted.kept);
     const loop = wanted.points.length === 1;
     const picky =
       wanted.surfaces.length > 0 ||
@@ -51,43 +63,23 @@ export class RoutePlanService {
       wanted.maxAscent !== undefined ||
       wanted.maxGrade !== undefined;
     const count = !loop ? 1 : picky ? LOOPS_COMPARED : LOOP_SUGGESTIONS;
-    const weightings = {
-      ...(wanted.green && { green: PREFERENCE }),
-      ...(wanted.quiet && { quiet: PREFERENCE }),
-    };
-    const requests = Array.from({ length: count }, (_, i) => ({
-      method: 'POST',
-      url: `${ROUTING_PATH}/directions/${profileOf(wanted.trail)}/geojson`,
-      data: {
-        coordinates: wanted.points.map(flip),
-        elevation: true,
-        instructions: false,
-        extra_info: ['surface'],
-        options: {
-          avoid_features: ['ferries', 'fords', 'steps'],
-          ...(Object.keys(weightings).length && {
-            profile_params: { weightings },
-          }),
-          ...(loop && {
-            round_trip: {
-              length: wanted.distance,
-              points: 5,
-              seed: wanted.seed + i,
-            },
-          }),
+    const requests = Array.from({ length: count }, (_, i) =>
+      this.directions(
+        wanted,
+        wanted.points,
+        loop && {
+          round_trip: {
+            length: wanted.distance,
+            points: 5,
+            seed: wanted.seed + i,
+          },
         },
-      },
-    }));
+      ),
+    );
 
-    const answers = (await this.routing.ask(
-      userId,
-      'directions',
-      requests,
-    )) as { features?: OrsFeature[] }[];
-    const routes = answers
-      .flatMap(({ features }) => features?.slice(0, 1) ?? [])
-      .filter(({ geometry }) => geometry?.coordinates?.length > 1)
-      .map((feature) => readRoute(feature, wanted));
+    const routes = featuresOf(
+      await this.routing.ask(userId, 'directions', requests),
+    ).map((feature) => readRoute(feature, wanted));
     if (!routes.length) {
       throw new UnprocessableEntityException(ROUTING_ERROR.noWay);
     }
@@ -97,6 +89,93 @@ export class RoutePlanService {
         : [routes[0].route],
       compared: routes.length,
       nextSeed: wanted.seed + count,
+    };
+  }
+
+  /**
+   * New ways only where the route is not kept, one request for each stretch
+   * of them. With everything kept it is measured, which costs nothing.
+   */
+  private async change(
+    userId: number,
+    wanted: PlanRouteDto,
+    kept: NonNullable<PlanRouteDto['kept']>,
+  ): Promise<RoutePlanDto> {
+    /** The points of each stretch to plan */
+    const stretches: RoutePosition[][] = [];
+    /** The parts in order; a stretch is null until it is planned */
+    const parts: (Way | null)[] = [];
+    kept.forEach((leg, i) => {
+      if (leg) {
+        parts.push({ ...leg, waypoints: [0, leg.points.length - 1] });
+      } else if (i && !kept[i - 1]) {
+        stretches.at(-1)!.push(wanted.points[i + 1]);
+      } else {
+        stretches.push([wanted.points[i], wanted.points[i + 1]]);
+        parts.push(null);
+      }
+    });
+
+    if (stretches.length) {
+      const features = featuresOf(
+        await this.routing.ask(
+          userId,
+          'directions',
+          stretches.map((points) => this.directions(wanted, points)),
+          { every: true },
+        ),
+      );
+      if (features.length < stretches.length) {
+        throw new UnprocessableEntityException(ROUTING_ERROR.noWay);
+      }
+      parts.forEach((part, i) => {
+        if (part) return;
+        const way = readWay(features.shift()!);
+        parts[i] = {
+          ...way,
+          points: levelWith(
+            way.points,
+            parts[i - 1]?.points.at(-1)?.[2],
+            parts[i + 1]?.points[0][2],
+          ),
+        };
+      });
+    } else {
+      await this.routing.requireKey(userId);
+    }
+    const way = joinWays(parts.flatMap((part) => part ?? []));
+    return {
+      routes: [measureRoute(way, wanted).route],
+      compared: 1,
+      nextSeed: wanted.seed,
+    };
+  }
+
+  private directions(
+    { trail, green, quiet }: PlanRouteDto,
+    points: RoutePosition[],
+    options: object | false = false,
+  ) {
+    const weightings = {
+      ...(green && { green: PREFERENCE }),
+      ...(quiet && { quiet: PREFERENCE }),
+    };
+    return {
+      method: 'POST',
+      url: `${ROUTING_PATH}/directions/${profileOf(trail)}/geojson`,
+      data: {
+        coordinates: points.map(flip),
+        elevation: true,
+        instructions: false,
+        extra_info: ['surface'],
+        options: {
+          avoid_features: ['ferries', 'fords', 'steps'],
+          ...(Object.keys(weightings).length && {
+            profile_params: { weightings },
+          }),
+          ...options,
+        },
+      },
     };
   }
 

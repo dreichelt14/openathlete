@@ -2,11 +2,16 @@ import { useGetTrainingRouteQuery } from '@/api/training-route';
 import type { PickedRoute } from '@/components/coach-routes/picked-route';
 import { useRouteFacts } from '@/components/coach-routes/use-route-facts';
 import { TrainingRouteDialog } from '@/components/event-details/training-route-dialog';
-import { PlanRouteButton } from '@/components/route-planner/plan-route-button';
+import {
+  EditRouteButton,
+  PlanRouteButton,
+} from '@/components/route-planner/plan-route-button';
 import type { PlannedSession } from '@/components/route-planner/session-preset';
 import { m } from '@/paraglide/messages';
 import { MapPinned } from 'lucide-react';
 import { useState } from 'react';
+
+import type { RouteBasis } from '@openathlete/shared';
 
 import { Button } from '../../ui/button';
 import { Skeleton } from '../../ui/skeleton';
@@ -37,6 +42,15 @@ export function RouteField({
   const [choosing, setChoosing] = useState(false);
   const planned = useGetTrainingRouteQuery(eventId);
   const route = choice === undefined ? planned.data : choice;
+  // A run just picked can be changed once the session has its route
+  const basedOn: RouteBasis | undefined =
+    choice === undefined
+      ? eventId && planned.data?.editable
+        ? { eventId }
+        : undefined
+      : choice && 'coachRouteId' in choice
+        ? { coachRouteId: choice.coachRouteId }
+        : undefined;
   const plan = (
     <PlanRouteButton
       session={session}
@@ -77,6 +91,15 @@ export function RouteField({
             >
               {m.training_route_change()}
             </Button>
+            {basedOn && (
+              <EditRouteButton
+                basedOn={basedOn}
+                name={route.name}
+                session={session}
+                size="sm"
+                onPlanned={onChange}
+              />
+            )}
             {plan}
             <Button
               type="button"

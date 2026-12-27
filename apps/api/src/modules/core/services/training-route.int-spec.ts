@@ -88,7 +88,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
     const abilities = new CaslAbilityFactory();
     const runs = new RouteRunService(prisma, abilities);
     routes = new TrainingRouteService(prisma, abilities, runs);
-    library = new CoachRouteService(prisma, runs);
+    library = new CoachRouteService(prisma, runs, routes);
     events = new EventService(
       prisma,
       abilities,
@@ -228,6 +228,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
       activityEventId: run,
     });
     expect(set).toEqual({
+      editable: true,
       name: 'Elbe',
       distance: 10_000,
       elevationGain: 100,
@@ -375,10 +376,15 @@ describe('the route of a planned run (PostgreSQL)', () => {
         ],
         source: null,
         recordedAt: null,
+        editable: true,
       });
 
       await library.remove(coach, kept.coachRouteId);
       expect(await routes.get(athlete, TRAINING_EVENT_ID)).toEqual(set);
+      // Without the original, it is not known to be the coach's own
+      expect(await routes.get(coach, TRAINING_EVENT_ID)).toMatchObject({
+        editable: false,
+      });
       const { content, fileName } = await routes.getGpx(
         athlete,
         TRAINING_EVENT_ID,
@@ -513,5 +519,47 @@ describe('the route of a planned run (PostgreSQL)', () => {
     });
     expect(row.userId).toBe(DELETED_USER_ID);
     expect(row.source).toContain('OpenStreetMap');
+  });
+
+  it('keeps a changed copy only of a route that is one’s own to keep', async () => {
+    const points: [number, number, number][] = [
+      [51, 13, 100],
+      [51.1, 13, 140],
+      [51.2, 13, 100],
+    ];
+    const change = (user: AuthUser) =>
+      library.createPlanned(user, {
+        name: 'Changed',
+        points,
+        basedOn: { eventId: TRAINING_EVENT_ID },
+      });
+    const run = await addRun({ provider: 'GARMIN', deviceName: 'fenix 8' });
+    const set = await routes.set(coach, TRAINING_EVENT_ID, {
+      activityEventId: run,
+    });
+    // The run of the athlete: theirs to change, not the coach's to keep
+    expect(set.editable).toBe(false);
+    await expect(change(coach)).rejects.toThrow(NotFoundException);
+    expect(await library.list(coach)).toEqual([]);
+    expect((await routes.get(athlete, TRAINING_EVENT_ID))?.editable).toBe(true);
+    expect((await change(athlete)).source).toMatch(/Garmin.*OpenStreetMap/);
+    await expect(change(stranger)).rejects.toThrow(NotFoundException);
+
+    // One of the coach's own
+    const own = await library.createPlanned(coach, { name: 'Own', points });
+    expect(
+      await routes.set(coach, TRAINING_EVENT_ID, {
+        coachRouteId: own.coachRouteId,
+      }),
+    ).toMatchObject({ editable: true });
+    // Credited once, however often it is changed
+    expect((await change(coach)).source).toBe(own.source);
+    await expect(
+      library.createPlanned(athlete, {
+        name: 'Changed',
+        points,
+        basedOn: { coachRouteId: own.coachRouteId },
+      }),
+    ).rejects.toThrow(NotFoundException);
   });
 });

@@ -36,8 +36,9 @@ type StoredRoute = Prisma.TrainingRouteGetPayload<{
   select: typeof ROUTE_SELECT;
 }>;
 
-const toDto = (route: StoredRoute): TrainingRouteDto => ({
+const toDto = (route: StoredRoute, editable: boolean): TrainingRouteDto => ({
   ...route,
+  editable,
   points: route.points as RoutePoint[],
 });
 
@@ -59,10 +60,33 @@ export class TrainingRouteService {
           accessibleBy(ability, 'read').Event,
         ],
       },
-      select: { training: { select: { route: { select: ROUTE_SELECT } } } },
+      select: {
+        athleteId: true,
+        training: { select: { route: { select: ROUTE_SELECT } } },
+      },
     });
     if (!event) throw new NotFoundException('Training not found');
-    return event.training?.route ? toDto(event.training.route) : null;
+    const route = event.training?.route;
+    return route
+      ? toDto(route, await this.isOwn(user, event.athleteId, route))
+      : null;
+  }
+
+  /**
+   * Whether the user may keep a copy: the way an athlete ran does not get into
+   * their coach's library, where it could be planned for everyone else.
+   */
+  private async isOwn(
+    { userId, athlete }: AuthUser,
+    athleteId: number | null,
+    { points }: Pick<StoredRoute, 'points'>,
+  ): Promise<boolean> {
+    if (athlete && athlete.athleteId === athleteId) return true;
+    const kept = await this.prisma.coachRoute.findFirst({
+      where: { userId, points: { equals: points as Prisma.InputJsonValue } },
+      select: { coachRouteId: true },
+    });
+    return kept !== null;
   }
 
   /**
@@ -126,7 +150,7 @@ export class TrainingRouteService {
       update: data,
       select: ROUTE_SELECT,
     });
-    return toDto(route);
+    return toDto(route, await this.isOwn(user, athleteId, route));
   }
 
   /** One of the routes the user keeps, never someone else's */

@@ -20,7 +20,10 @@ import {
   START_ID,
   clickTarget,
   convertsLoop,
+  goesNowhere,
   isFixed,
+  keptLegs,
+  openRoute,
   plannerReducer,
   pointsOf,
   positionsOf,
@@ -46,6 +49,8 @@ import {
   type PlaceDto,
   type PlanRouteInput,
   ROUTE_PLAN_CREDIT,
+  type RouteBasis,
+  type RoutePlanDto,
   type RoutePosition,
 } from '@openathlete/shared';
 
@@ -58,6 +63,8 @@ type Props = {
   header: ReactNode;
   /** What the form starts with */
   initial?: PlannerSettings;
+  /** The route to change, instead of planning one from nothing */
+  opened?: { plan: RoutePlanDto; basedOn: RouteBasis };
   /** Suggested instead of the length */
   name?: string;
   saveLabel: string;
@@ -72,6 +79,7 @@ export function RoutePlanner({
   className,
   header,
   initial = DEFAULT_SETTINGS,
+  opened,
   name,
   saveLabel,
   saveHint,
@@ -81,7 +89,10 @@ export function RoutePlanner({
   const planRoute = usePlanRouteMutation();
   const snapPoint = useSnapPointMutation();
   const save = useCreatePlannedCoachRouteMutation();
-  const [state, dispatch] = useReducer(plannerReducer, EMPTY_PLANNER);
+  const [state, dispatch] = useReducer(
+    plannerReducer,
+    opened ? openRoute(opened.plan) : EMPTY_PLANNER,
+  );
   const [settings, setSettings] = useState(initial);
   const [invalid, setInvalid] = useState<InvalidField | 'points' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +214,11 @@ export function RoutePlanner({
       return;
     }
     setInvalid(null);
-    plan({ ...read.body, points });
+    if (goesNowhere(state)) {
+      setError(m.route_plan_edit_loop_empty());
+      return;
+    }
+    plan({ ...read.body, points, kept: keptLegs(state) });
   };
 
   const hint = !state.start.at
@@ -258,10 +273,12 @@ export function RoutePlanner({
 
         <form className="space-y-6" onSubmit={submit} noValidate>
           <fieldset disabled={busy} className="min-w-0 space-y-6">
-            <Shape
-              shape={state.shape}
-              onChange={(shape) => dispatch({ type: 'shape', shape })}
-            />
+            {!state.edit && (
+              <Shape
+                shape={state.shape}
+                onChange={(shape) => dispatch({ type: 'shape', shape })}
+              />
+            )}
 
             <div className="space-y-3">
               <PlaceField
@@ -392,7 +409,7 @@ export function RoutePlanner({
           </Button>
         </form>
 
-        {state.plan && route && asked && (
+        {state.plan && route && (asked || opened) && (
           <div className={cn('space-y-4 border-t pt-6', busy && 'opacity-50')}>
             {state.stale && (
               <p role="status" className="text-sm font-medium">
@@ -407,21 +424,22 @@ export function RoutePlanner({
                 dispatch({ type: 'select', index });
               }}
               checked={
-                asked.terrain !== 'any' ||
-                asked.minAscent !== undefined ||
-                asked.maxAscent !== undefined ||
-                asked.maxGrade !== undefined
+                asked !== null &&
+                (asked.terrain !== 'any' ||
+                  asked.minAscent !== undefined ||
+                  asked.maxAscent !== undefined ||
+                  asked.maxGrade !== undefined)
               }
               hovered={hovered}
               onHover={setHovered}
             >
               <Button
-                disabled={state.stale || busy}
+                disabled={state.stale || busy || state.edit?.changed === false}
                 onClick={() => setNaming(true)}
               >
                 {saveLabel}
               </Button>
-              {!state.through && (
+              {asked && !state.through && (
                 <Button
                   variant="outline"
                   disabled={state.stale || busy}
@@ -442,7 +460,7 @@ export function RoutePlanner({
           onClose={() => setNaming(false)}
           onSubmit={(typed) =>
             save.mutate(
-              { name: typed, points: route.points },
+              { name: typed, points: route.points, basedOn: opened?.basedOn },
               {
                 onSuccess: onSaved,
                 onError: (failure) => toast.error(coachRouteError(failure)),

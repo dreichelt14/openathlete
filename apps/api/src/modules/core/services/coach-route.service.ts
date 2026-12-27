@@ -15,6 +15,7 @@ import {
   MAX_COACH_ROUTES,
   ROUTE_PLAN_CREDIT,
   RenameCoachRouteDto,
+  RouteBasis,
   RouteCandidatesDto,
   RoutePoint,
   RouteRunsQuery,
@@ -28,6 +29,7 @@ import { climb, routeLength } from '../helpers/planned-route';
 import { prepareRouteGpx } from '../helpers/route-gpx-import';
 import { routePointsOf } from '../helpers/training-route';
 import { RouteRunService } from './route-run.service';
+import { TrainingRouteService } from './training-route.service';
 
 export interface RouteGpxFile {
   originalname: string;
@@ -53,6 +55,7 @@ export class CoachRouteService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly runs: RouteRunService,
+    private readonly sessions: TrainingRouteService,
   ) {}
 
   list(user: AuthUser): Promise<CoachRouteDto[]> {
@@ -116,21 +119,41 @@ export class CoachRouteService {
 
   async createPlanned(
     user: AuthUser,
-    { name, points }: CreatePlannedCoachRouteDto,
+    { name, points, basedOn }: CreatePlannedCoachRouteDto,
   ): Promise<CoachRouteDto> {
     const simplified = routePointsOf({
       latlng: points.map(([lat, lon]) => [lat, lon]),
       altitude: points.map(([, , altitude]) => altitude ?? NaN),
     });
     if (!simplified) throw new BadRequestException('ROUTE_INVALID');
+    const original = basedOn && (await this.original(user, basedOn));
     return this.create(user, {
       name,
       // From all points, as the planner showed them
       distance: Math.round(routeLength(points)),
       elevationGain: climb(points),
       points: simplified,
-      source: ROUTE_PLAN_CREDIT,
+      // Whoever has to be named for the original still does
+      source:
+        original && original !== ROUTE_PLAN_CREDIT
+          ? original.includes(ROUTE_PLAN_CREDIT)
+            ? original
+            : `${original} · ${ROUTE_PLAN_CREDIT}`
+          : ROUTE_PLAN_CREDIT,
     });
+  }
+
+  /** The source of a route the user may change a copy of */
+  private async original(
+    user: AuthUser,
+    basis: RouteBasis,
+  ): Promise<string | null> {
+    if ('coachRouteId' in basis) {
+      return (await this.get(user, basis.coachRouteId)).source;
+    }
+    const route = await this.sessions.get(user, basis.eventId);
+    if (!route?.editable) throw new NotFoundException('Route not found');
+    return route.source;
   }
 
   async rename(

@@ -52,7 +52,7 @@ export class RoutePlanController {
   @ApiOperation({
     summary: 'Plan a route to run',
     description:
-      "On the user's own openrouteservice key. A single point with a `distance` in metres suggests three loops; ten are compared, at ten requests, when surfaces or climbs are asked for. Several points give the way through them in their order. Nothing is kept: see `POST /coach-route/planned`.",
+      "On the user's own openrouteservice key. A single point with a `distance` in metres suggests three loops; ten are compared, at ten requests, when surfaces or climbs are asked for. Several points give the way through them in their order. With `kept`, the parts given stay as they are and only those between are planned, at a request each. Nothing is kept: see `POST /coach-route/planned`.",
   })
   @ApiResponse({ status: 200, description: 'The routes, best match first' })
   @ApiResponse({ status: 422, description: 'ROUTING_NO_WAY' })

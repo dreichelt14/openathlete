@@ -151,12 +151,14 @@ export class RoutingServiceService {
 
   /**
    * Asks the service on the user's key, and keeps what the answers say is
-   * left. The parts of one job go out together.
+   * left. The parts of one job go out together; some of them may fail, unless
+   * `every` one is needed.
    */
   async ask(
     userId: number,
     use: RoutingUse,
     requests: AxiosRequestConfig[],
+    { every = false } = {},
   ): Promise<unknown[]> {
     const apiKey = await this.requireKey(userId);
     const answers = await Promise.all(
@@ -168,7 +170,9 @@ export class RoutingServiceService {
     const answered = answers.filter(
       ({ check }) => check.outcome === 'answered',
     );
-    if (answered.length) return answered.map(({ data }) => data);
+    if (every ? answered.length === answers.length : answered.length) {
+      return answered.map(({ data }) => data);
+    }
     const said = (outcome: RoutingCheck['outcome']) =>
       checks.some((check) => check.outcome === outcome);
     if (said('rejected')) {

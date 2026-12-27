@@ -25,6 +25,7 @@ const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
 vi.mock('../route-planner/plan-route-button', () => ({
   PlanRouteButton: () => null,
+  EditRouteButton: () => <button data-edit-route />,
 }));
 vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
 // Every message renders as its key.
@@ -52,6 +53,7 @@ const route: TrainingRouteDto = {
   ],
   source: 'Garmin fenix 8',
   recordedAt: new Date('2026-10-01T08:00:00Z'),
+  editable: true,
 };
 
 const props = {
@@ -206,6 +208,19 @@ describe('the route of a session', () => {
     await click('[data-route-gpx]');
     expect(get).toHaveBeenCalledWith(7);
     expect(downloadFile).toHaveBeenCalledWith('2026-10-01-Elbe-loop.gpx', gpx);
+  });
+
+  it('offers to change only a route the reader may keep', async () => {
+    const get = vi.spyOn(TrainingRouteAPI, 'getRoute');
+    get.mockResolvedValue({ ...route, editable: false });
+    await render();
+    expect(container.querySelector('[data-map]')).not.toBeNull();
+    expect(container.querySelector('[data-edit-route]')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    get.mockResolvedValue(route);
+    await render();
+    expect(container.querySelector('[data-edit-route]')).not.toBeNull();
   });
 
   it('removes the route', async () => {

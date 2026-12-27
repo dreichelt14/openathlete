@@ -1,4 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import type { RouteBasis } from '@openathlete/shared';
 
 import { routingServiceStatusKey } from '../routing-service';
 import { RoutePlanAPI } from './route-plan.api';
@@ -21,6 +23,16 @@ function useRoutePlanMutation<TArgs, TResult>(
     },
   });
 }
+
+/** Read when the editor opens, and not again under the user's changes */
+export const useOpenedRouteQuery = (basedOn: RouteBasis) =>
+  useQuery({
+    queryKey: ['RoutePlanAPI.open', basedOn],
+    queryFn: () => RoutePlanAPI.open(basedOn),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
 
 export const usePlanRouteMutation = () =>
   useRoutePlanMutation(RoutePlanAPI.plan);

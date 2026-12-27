@@ -1,4 +1,5 @@
 import {
+  type KeptLeg,
   MAX_WAYPOINTS,
   type PlannedRouteDto,
   type RoutePlanDto,
@@ -18,7 +19,23 @@ export interface PlannerPoint {
   routeIndex: number | null;
 }
 
+/** A point the route shown goes through */
+interface TrackPoint {
+  id: number;
+  at: RoutePosition;
+  /** Where on the route; between two of its points with a fraction */
+  index: number;
+  /** Put on the route as it was: without it the way is the same */
+  marker: boolean;
+}
+
 export interface PlannerState {
+  /** An existing route is changed: only the parts around moved points are new */
+  edit: {
+    track: TrackPoint[];
+    /** Whether the route shown differs from the one opened */
+    changed: boolean;
+  } | null;
   shape: RouteShape;
   start: PlannerPoint;
   end: PlannerPoint;
@@ -56,6 +73,7 @@ const emptyPoint = (id: number): PlannerPoint => ({
 });
 
 export const EMPTY_PLANNER: PlannerState = {
+  edit: null,
   shape: 'loop',
   start: emptyPoint(START_ID),
   end: emptyPoint(END_ID),
@@ -82,18 +100,23 @@ export function parsePosition(text: string): RoutePosition | null {
 }
 
 /** Whether the route follows given points, or loops are suggested */
-export const isFixed = ({ shape, waypoints }: PlannerState) =>
-  shape === 'oneway' || waypoints.length > 0;
+export const isFixed = ({ edit, shape, waypoints }: PlannerState) =>
+  edit !== null || shape === 'oneway' || waypoints.length > 0;
 
 /** Every point in order, the ones of the current shape only */
 export const pointsOf = ({ shape, start, end, waypoints }: PlannerState) =>
   shape === 'loop' ? [start, ...waypoints] : [start, ...waypoints, end];
 
+/** Every point in the order the way goes, a loop back to its start */
+function stopsOf(state: PlannerState) {
+  const points = pointsOf(state);
+  if (state.shape === 'loop' && isFixed(state)) points.push(state.start);
+  return points;
+}
+
 /** What to ask the planner for, or null while a point has no place yet */
 export function positionsOf(state: PlannerState): RoutePosition[] | null {
-  const points = pointsOf(state);
-  if (state.shape === 'loop' && state.waypoints.length)
-    points.push(state.start);
+  const points = stopsOf(state);
   const positions = points.flatMap(({ at }) => (at ? [at] : []));
   return positions.length === points.length ? positions : null;
 }
@@ -154,6 +177,189 @@ export function nearestOnLine(line: Pixel[], click: Pixel, tolerance: number) {
   return nearest;
 }
 
+/** Metres between the ends of a route that still is a loop */
+const LOOP_GAP = 50;
+
+/** The planner with an existing route in it, as measured by the API */
+export function openRoute(plan: RoutePlanDto): PlannerState {
+  const { points } = plan.routes[0];
+  const last = points.length - 1;
+  const at = (index: number): RoutePosition => [
+    points[index][0],
+    points[index][1],
+  ];
+  const isLoop =
+    (routeDistances([points[0], points[last]]).at(-1) ?? 0) <= LOOP_GAP;
+  const point = (id: number, index: number): PlannerPoint => ({
+    id,
+    label: positionLabel(at(index)),
+    at: at(index),
+    routeIndex: index,
+  });
+  const start = point(START_ID, 0);
+  return {
+    ...EMPTY_PLANNER,
+    shape: isLoop ? 'loop' : 'oneway',
+    start,
+    end: isLoop ? EMPTY_PLANNER.end : point(END_ID, last),
+    plan,
+    through: true,
+    edit: {
+      track: [
+        { id: START_ID, at: at(0), index: 0, marker: false },
+        {
+          id: isLoop ? START_ID : END_ID,
+          at: isLoop ? at(0) : at(last),
+          index: last,
+          marker: false,
+        },
+      ],
+      changed: false,
+    },
+  };
+}
+
+type Range = [from: number, to: number];
+
+const isAt = (point: PlannerPoint, { id, at }: TrackPoint) =>
+  point.id === id && point.at?.[0] === at[0] && point.at[1] === at[1];
+
+/** The part of the route shown that already leads from one point to the next */
+function rangeBetween(
+  track: TrackPoint[],
+  from: PlannerPoint,
+  to: PlannerPoint,
+): Range | null {
+  const first = track.findIndex((point) => isAt(from, point));
+  if (first < 0) return null;
+  for (const point of track.slice(first + 1)) {
+    if (isAt(to, point)) return [track[first].index, point.index];
+    if (!point.marker) return null;
+  }
+  return null;
+}
+
+/** What of the route shown stays between each two points; null is planned */
+function rangesOf(state: PlannerState): (Range | null)[] {
+  const stops = stopsOf(state);
+  const track = state.edit?.track ?? [];
+  return stops.slice(1).map((stop, i) => rangeBetween(track, stops[i], stop));
+}
+
+/** The spot at a position between two points of the route */
+function pointAt(points: RoutePoint[], index: number): RoutePoint {
+  const low = Math.floor(index);
+  const a = points[low];
+  const b = points[low + 1];
+  const t = index - low;
+  if (!t || !b) return a;
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] === null || b[2] === null ? null : a[2] + (b[2] - a[2]) * t,
+  ];
+}
+
+function cut({ points, segments }: PlannedRouteDto, [from, to]: Range) {
+  const low = Math.floor(from);
+  const part = [
+    pointAt(points, from),
+    ...points.slice(low + 1, Math.ceil(to)),
+    pointAt(points, to),
+  ];
+  const index = (old: number) =>
+    old <= from ? 0 : old >= to ? part.length - 1 : old - low;
+  return {
+    points: part,
+    segments: segments.flatMap(([a, b, group]): KeptLeg['segments'] =>
+      index(a) < index(b) ? [[index(a), index(b), group]] : [],
+    ),
+  };
+}
+
+/** The parts of an opened route the planner has to leave as they are */
+export function keptLegs(state: PlannerState): (KeptLeg | null)[] | undefined {
+  const route = shownRoute(state);
+  if (!state.edit || !route) return undefined;
+  return rangesOf(state).map((range) => range && cut(route, range));
+}
+
+/** A loop without a point to go to: the way would end where it starts */
+export const goesNowhere = (state: PlannerState) =>
+  state.edit !== null &&
+  state.shape === 'loop' &&
+  !state.waypoints.length &&
+  rangesOf(state)[0] === null;
+
+/** Metres around a moved point that are planned anew: a tenth of the route */
+const REACH = { share: 0.1, min: 200, max: 1000 };
+
+/**
+ * Holds the route in place some way before and after a point that is about to
+ * move, so that the rest of it stays.
+ */
+function holdAround(state: PlannerState, id: number): PlannerState {
+  const route = shownRoute(state);
+  const tracked = state.edit?.track.find((point) => point.id === id);
+  if (!state.edit || !route || !tracked) return state;
+  // Typing in its field may have taken its place away
+  const restored = updatePoint(state, id, { at: tracked.at });
+  const metres = routeDistances(route.points);
+  const at = (index: number) => {
+    const low = Math.floor(index);
+    return (
+      metres[low] +
+      (index - low) * ((metres[low + 1] ?? metres[low]) - metres[low])
+    );
+  };
+  const reach = Math.min(
+    REACH.max,
+    Math.max(REACH.min, REACH.share * (metres.at(-1) ?? 0)),
+  );
+  const stops = stopsOf(restored);
+  const holds = rangesOf(restored).flatMap((range, i) => {
+    if (!range) return [];
+    const [from, to] = [at(range[0]), at(range[1])];
+    const both = stops[i].id === stops[i + 1].id;
+    // Near enough: the next point holds it already
+    if (!both && to - from <= 1.5 * reach) return [];
+    const away = Math.min(reach, (to - from) / 3);
+    return [
+      ...(stops[i].id === id ? [from + away] : []),
+      ...(stops[i + 1].id === id ? [to - away] : []),
+    ];
+  });
+  return holds.reduce((held, goal) => {
+    const high = metres.findIndex((value) => value >= goal);
+    const index =
+      high - (metres[high] - goal) / (metres[high] - metres[high - 1]);
+    const [lat, lon] = pointAt(route.points, index);
+    return insert(held, [lat, lon], index);
+  }, restored);
+}
+
+/** A way around by a point beside the route, where it comes nearest */
+function detour(
+  state: PlannerState,
+  at: RoutePosition,
+  label: string,
+): PlannerState {
+  const route = shownRoute(state);
+  if (!route) return state;
+  // Degrees of longitude are shorter than those of latitude
+  const scale = Math.cos(at[0] * RAD);
+  const flat = ([lat, lon]: RoutePoint | RoutePosition) => ({
+    x: lon * scale,
+    y: lat,
+  });
+  const spot = nearestOnLine(route.points.map(flat), flat(at), Infinity);
+  if (!spot) return state;
+  const id = state.nextId;
+  const inserted = insert(state, [spot.y, spot.x / scale], spot.index);
+  if (inserted === state) return state;
+  return updatePoint(holdAround(inserted, id), id, { at, label });
+}
+
 /** Where a suggested loop is held in shape once it is made of waypoints */
 const ANCHORS = [0.25, 0.5, 0.75];
 /** An anchor closer to the new point than this part of the loop is left out */
@@ -201,7 +407,7 @@ function insert(
       id: state.nextId + i,
       label: positionLabel(point.at),
     }));
-  const { waypoints } = state;
+  const { waypoints, edit } = state;
   if (waypoints.length + added.length > MAX_WAYPOINTS) return state;
 
   let position = 0;
@@ -216,6 +422,23 @@ function insert(
   }
   return {
     ...state,
+    edit: edit && {
+      ...edit,
+      track: [
+        ...edit.track,
+        ...added.map(({ id, at, routeIndex: index }) => ({
+          id,
+          at,
+          index,
+          marker: true,
+        })),
+      ].sort(
+        (a, b) =>
+          a.index - b.index ||
+          // Clicked right on an end: after the start, before the finish
+          (a.index ? -1 : 1) * (Number(a.marker) - Number(b.marker)),
+      ),
+    },
     waypoints: [
       ...waypoints.slice(0, position),
       ...added,
@@ -262,6 +485,14 @@ export function plannerReducer(
   state: PlannerState,
   action: PlannerAction,
 ): PlannerState {
+  const next = reduce(state, action);
+  // A point put on an opened route, or taken off it again, changes nothing yet
+  return next.edit && next !== state
+    ? { ...next, stale: rangesOf(next).includes(null) }
+    : next;
+}
+
+function reduce(state: PlannerState, action: PlannerAction): PlannerState {
   switch (action.type) {
     case 'shape':
       return action.shape === state.shape
@@ -277,9 +508,11 @@ export function plannerReducer(
         at: action.at,
         label: action.label ?? positionLabel(action.at),
       };
-      return action.id === state.nextId
-        ? addWaypoint(state, change)
-        : updatePoint(state, action.id, change);
+      if (action.id === state.nextId)
+        return state.edit
+          ? detour(state, change.at, change.label)
+          : addWaypoint(state, change);
+      return updatePoint(holdAround(state, action.id), action.id, change);
     }
     case 'snap': {
       // Moved again, or already planned with, while the answer was on its way
@@ -320,6 +553,21 @@ export function plannerReducer(
         through,
         selected: 0,
         stale: false,
+        edit: state.edit && {
+          track: stopsOf(state).flatMap((point, i) =>
+            point.at
+              ? {
+                  id: point.id,
+                  at: point.at,
+                  index: indexes[i] ?? 0,
+                  marker: state.edit!.track.some(
+                    (old) => old.marker && isAt(point, old),
+                  ),
+                }
+              : [],
+          ),
+          changed: state.edit.changed || rangesOf(state).includes(null),
+        },
         waypoints: state.waypoints.map((point, i) => ({
           ...point,
           routeIndex: through ? (indexes[i + 1] ?? null) : null,

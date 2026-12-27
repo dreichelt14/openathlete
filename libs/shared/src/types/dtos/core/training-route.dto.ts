@@ -91,4 +91,9 @@ export interface TrainingRouteDto {
   source: string | null;
   /** When the athlete ran it; null for a kept route */
   recordedAt: Date | null;
+  /**
+   * Whether the reader may keep a changed copy: an athlete of any route in
+   * their sessions, a coach only of a route that is among their own
+   */
+  editable: boolean;
 }

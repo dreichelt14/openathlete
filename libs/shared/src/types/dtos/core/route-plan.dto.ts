@@ -48,6 +48,37 @@ export type RoutePosition = z.infer<typeof positionSchema>;
 
 const ascent = z.number().min(0).max(10_000).optional();
 
+/** Latitude, longitude, and altitude when known */
+const routePointSchema = z.tuple([
+  z.number().min(-90).max(90),
+  z.number().min(-180).max(180),
+  z.number().min(-1_000).max(10_000).nullable(),
+]);
+
+/** A part of a route that stays as it is */
+const keptLegSchema = z
+  .object({
+    points: z.array(routePointSchema).min(2).max(MAX_PLANNED_POINTS),
+    /** As in `PlannedRouteDto`; empty when nothing is known of the ground */
+    segments: z
+      .array(
+        z.tuple([
+          z.number().int().min(0),
+          z.number().int().min(0),
+          z.enum(SURFACE_GROUPS),
+        ]),
+      )
+      .max(MAX_PLANNED_POINTS)
+      .default([]),
+  })
+  .strict()
+  .refine(
+    ({ points, segments }) =>
+      segments.every(([from, to]) => from < to && to < points.length),
+    { message: 'A segment outside of the points', path: ['segments'] },
+  );
+export type KeptLeg = z.infer<typeof keptLegSchema>;
+
 export const planRouteDtoSchema = z
   .object({
     /** One point asks for loops from there, more for the way through them */
@@ -77,8 +108,26 @@ export const planRouteDtoSchema = z
     maxAscent: ascent,
     /** Percent, over the steepest 100 m */
     maxGrade: z.number().min(1).max(40).optional(),
+    /**
+     * To change a route: the way from each point to the next as it is, null
+     * where a new one is wanted
+     */
+    kept: z
+      .array(keptLegSchema.nullable())
+      .max(MAX_WAYPOINTS + 1)
+      .optional(),
   })
   .strict()
+  .refine(({ points, kept }) => !kept || kept.length === points.length - 1, {
+    message: 'One part between each two points',
+    path: ['kept'],
+  })
+  .refine(
+    ({ kept }) =>
+      (kept ?? []).reduce((sum, leg) => sum + (leg?.points.length ?? 0), 0) <=
+      MAX_PLANNED_POINTS,
+    { message: 'Too many points', path: ['kept'] },
+  )
   .refine(
     ({ points, distance }) =>
       (points.length === 1) === (distance !== undefined),
@@ -161,18 +210,18 @@ export interface PlaceDto {
 export const createPlannedCoachRouteDtoSchema = z
   .object({
     name: z.string().trim().min(1).max(COACH_ROUTE_NAME_MAX_LENGTH),
-    points: z
-      .array(
-        z.tuple([
-          z.number().min(-90).max(90),
-          z.number().min(-180).max(180),
-          z.number().min(-1_000).max(10_000).nullable(),
-        ]),
-      )
-      .min(2)
-      .max(MAX_PLANNED_POINTS),
+    points: z.array(routePointSchema).min(2).max(MAX_PLANNED_POINTS),
+    /** The route it is a changed copy of, whose source stays named */
+    basedOn: z
+      .union([
+        /** Event of a session with a route */
+        z.object({ eventId: z.number().int().positive() }).strict(),
+        z.object({ coachRouteId: z.number().int().positive() }).strict(),
+      ])
+      .optional(),
   })
   .strict();
 export type CreatePlannedCoachRouteDto = z.infer<
   typeof createPlannedCoachRouteDtoSchema
 >;
+export type RouteBasis = NonNullable<CreatePlannedCoachRouteDto['basedOn']>;
