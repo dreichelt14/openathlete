@@ -44,6 +44,7 @@ const plan = (waypoints: number[] = []): RoutePlanDto => ({
     { points, waypoints } as PlannedRouteDto,
   ],
   compared: 2,
+  limited: null,
   nextSeed: 3,
 });
 
@@ -158,6 +159,7 @@ describe('changing a route', () => {
         } as unknown as PlannedRouteDto,
       ],
       compared: 1,
+      limited: null,
       nextSeed: 0,
     });
   /** About 11 km from west to east, half of it paved */
@@ -258,6 +260,7 @@ describe('changing a route', () => {
           } as unknown as PlannedRouteDto,
         ],
         compared: 1,
+        limited: null,
         nextSeed: 0,
       },
       through: true,

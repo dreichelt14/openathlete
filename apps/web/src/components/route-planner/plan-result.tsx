@@ -1,19 +1,12 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
-import { getLocale } from '@/paraglide/runtime';
 import { cn } from '@/utils/shadcn';
 import type { ReactNode } from 'react';
 
 import type { PlannedRouteDto, RouteMismatch } from '@openathlete/shared';
 
-import { ElevationProfile } from './elevation-profile';
-import { SURFACE_STYLES } from './surfaces';
-
-const percent = (value: number, digits = 0) =>
-  new Intl.NumberFormat(getLocale(), {
-    style: 'percent',
-    maximumFractionDigits: digits,
-  }).format(value / 100);
+import { percent } from './percent';
+import { RouteDetails } from './route-details';
 
 type Props = {
   routes: PlannedRouteDto[];
@@ -67,16 +60,6 @@ export function PlanResult({
         return m.route_plan_no_altitude();
     }
   };
-
-  const facts: [string, string][] = [
-    [m.distance(), length(route.distance)],
-    [m.elevation_gain(), height(route.ascent)],
-    [m.route_plan_descent(), height(route.descent)],
-    [
-      m.route_plan_steepest(),
-      route.grade === null ? '–' : percent(route.grade, 1),
-    ],
-  ];
 
   return (
     <section
@@ -140,59 +123,7 @@ export function PlanResult({
         </ul>
       )}
 
-      <dl className="grid grid-cols-2 gap-3">
-        {facts.map(([name, value]) => (
-          <div key={name}>
-            <dt className="text-sm text-muted-foreground">{name}</dt>
-            <dd className="text-lg font-semibold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="space-y-2">
-        <h2 className="text-sm font-medium">{m.route_plan_profile()}</h2>
-        <ElevationProfile
-          points={route.points}
-          hovered={hovered}
-          onHover={onHover}
-        />
-      </div>
-
-      {route.surfaces.length > 0 && (
-        <div className="space-y-2">
-          <h2 className="text-sm font-medium">{m.route_plan_ground()}</h2>
-          <div
-            aria-hidden
-            className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
-          >
-            {route.surfaces.map(({ group, share }) => (
-              <span
-                key={group}
-                className={SURFACE_STYLES[group].fill}
-                style={{ flexGrow: share }}
-              />
-            ))}
-          </div>
-          <ul className="space-y-1 text-sm">
-            {route.surfaces.map(({ group, share }) => (
-              <li key={group} className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    'size-2.5 shrink-0 rounded-full',
-                    SURFACE_STYLES[group].fill,
-                  )}
-                />
-                <span className="min-w-0 flex-1">
-                  {SURFACE_STYLES[group].label()}
-                </span>
-                <span className="text-muted-foreground tabular-nums">
-                  {share < 1 ? `< ${percent(1)}` : percent(share)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <RouteDetails {...route} hovered={hovered} onHover={onHover} />
       <div className="flex flex-wrap gap-2">{children}</div>
     </section>
   );

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { COACH_ROUTE_NAME_MAX_LENGTH } from './coach-route.dto';
+import type { RoutingLimit } from './routing-service.dto';
 import type { RoutePoint } from './training-route.dto';
 
 /** The terms of openrouteservice and OpenStreetMap: both are named */
@@ -28,6 +29,11 @@ export const SURFACE_GROUPS = [
   'unknown',
 ] as const;
 export type SurfaceGroup = (typeof SURFACE_GROUPS)[number];
+/** A kind of ground, and the percent of the way on it */
+export interface RouteSurface {
+  group: SurfaceGroup;
+  share: number;
+}
 export const PREFERRED_SURFACES = [
   'paved',
   'cobble',
@@ -163,7 +169,7 @@ export interface PlannedRouteDto {
   /** Percent over the steepest 100 m uphill; null without altitudes */
   grade: number | null;
   /** Percent of the way, most first */
-  surfaces: { group: SurfaceGroup; share: number }[];
+  surfaces: RouteSurface[];
   /** First and last index in `points`, and what the way is made of */
   segments: [number, number, SurfaceGroup][];
   /** Index in `points` of each point asked for */
@@ -178,6 +184,8 @@ export interface RoutePlanDto {
   routes: PlannedRouteDto[];
   /** How many were compared */
   compared: number;
+  /** Set when a limit of the service kept some from being compared */
+  limited: { asked: number; by: RoutingLimit } | null;
   /** Suggests other loops */
   nextSeed: number;
 }

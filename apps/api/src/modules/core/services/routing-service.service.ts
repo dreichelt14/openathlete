@@ -16,6 +16,8 @@ import {
   type ApiEnvSchemaType,
   ROUTING_ERROR,
   ROUTING_USES,
+  ROUTING_WAIT_SECONDS,
+  type RoutingLimit,
   type RoutingQuota,
   type RoutingServiceStatusDto,
   type RoutingUse,
@@ -69,6 +71,27 @@ export function currentQuotas(quotas: RoutingQuota[], now: Date) {
       ? { ...quota, remaining: quota.limit, resetsAt: null }
       : quota,
   );
+}
+
+/** What the service's answers are worth */
+export interface RoutingAnswers {
+  /** The answers there are, in the order asked */
+  data: unknown[];
+  /** The limit some of the requests met */
+  limit: RoutingLimit | null;
+}
+
+/** The day's limit before the minute's: waiting does not help with it */
+function limitOf(checks: RoutingCheck[]): RoutingLimit | null {
+  if (checks.some(({ outcome }) => outcome === 'exhausted')) {
+    return { per: 'day' };
+  }
+  const waits = checks.flatMap(({ outcome, retryAfter }) =>
+    outcome === 'busy' ? [retryAfter ?? ROUTING_WAIT_SECONDS] : [],
+  );
+  return waits.length
+    ? { per: 'minute', retryAfter: Math.max(...waits) }
+    : null;
 }
 
 /** Each user's own openrouteservice key, and what is left on it. */
@@ -159,7 +182,7 @@ export class RoutingServiceService {
     use: RoutingUse,
     requests: AxiosRequestConfig[],
     { every = false } = {},
-  ): Promise<unknown[]> {
+  ): Promise<RoutingAnswers> {
     const apiKey = await this.requireKey(userId);
     const answers = await Promise.all(
       requests.map((request) => this.client.request(use, request, apiKey)),
@@ -170,22 +193,30 @@ export class RoutingServiceService {
     const answered = answers.filter(
       ({ check }) => check.outcome === 'answered',
     );
+    const limit = limitOf(checks);
     if (every ? answered.length === answers.length : answered.length) {
-      return answered.map(({ data }) => data);
+      return { data: answered.map(({ data }) => data), limit };
     }
     const said = (outcome: RoutingCheck['outcome']) =>
       checks.some((check) => check.outcome === outcome);
     if (said('rejected')) {
       throw new ForbiddenException(ROUTING_ERROR.keyRequired);
     }
-    if (said('exhausted')) {
+    if (limit?.per === 'day') {
       throw new HttpException(
         ROUTING_ERROR.exhausted,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    if (said('busy')) {
-      throw new HttpException(ROUTING_ERROR.busy, HttpStatus.TOO_MANY_REQUESTS);
+    if (limit) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: ROUTING_ERROR.busy,
+          retryAfter: limit.retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
     if (said('refused')) {
       throw new UnprocessableEntityException(ROUTING_ERROR.noWay);

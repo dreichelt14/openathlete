@@ -647,6 +647,7 @@ export class AccountExportService {
                   elevationGain: true,
                   points: true,
                   source: true,
+                  surfaces: true,
                   recordedAt: true,
                 },
               },

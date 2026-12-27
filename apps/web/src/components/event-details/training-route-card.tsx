@@ -1,7 +1,9 @@
+import { useRoutingServiceQuery } from '@/api/routing-service';
 import {
   TrainingRouteAPI,
   useGetTrainingRouteQuery,
   useRemoveTrainingRouteMutation,
+  useRouteSurfacesQuery,
   useSetTrainingRouteMutation,
 } from '@/api/training-route';
 import { m } from '@/paraglide/messages';
@@ -14,13 +16,15 @@ import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { ROUTE_PLAN_CREDIT } from '@openathlete/shared';
+
 import { type PickedRoute, routeSource } from '../coach-routes/picked-route';
-import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
 import {
   EditRouteButton,
   PlanRouteButton,
 } from '../route-planner/plan-route-button';
+import { RouteDetails } from '../route-planner/route-details';
 import type { PlannedSession } from '../route-planner/session-preset';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -38,10 +42,10 @@ type Props = {
 
 /** Where to run a session: an earlier run, a kept route, or one planned now */
 export function TrainingRouteCard({ eventId, athleteId, session }: Props) {
-  const facts = useRouteFacts();
   const native = isCapacitor();
   const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [hovered, setHovered] = useState<number | null>(null);
   const {
     data: route,
     isPending,
@@ -54,6 +58,22 @@ export function TrainingRouteCard({ eventId, athleteId, session }: Props) {
     () => route?.points.map(([lat, lon]) => [lat, lon]),
     [route],
   );
+  // Of the route before, for a moment after another one is taken
+  const shown =
+    route && hovered !== null && hovered < route.points.length ? hovered : null;
+
+  // What it runs on is looked up with the user's key; without one, or an
+  // answer, it stays open
+  const unknown = !!route && route.surfaces === null;
+  const service = useRoutingServiceQuery(unknown);
+  const lookup = useRouteSurfacesQuery(
+    eventId,
+    unknown && service.data?.state === 'connected',
+  );
+  const surfaces =
+    route?.surfaces ??
+    lookup.data ??
+    (service.isLoading || lookup.isLoading ? undefined : []);
 
   const use = (picked: PickedRoute) =>
     saving.mutate(
@@ -119,28 +139,35 @@ export function TrainingRouteCard({ eventId, athleteId, session }: Props) {
             <Map
               className="h-56 w-full rounded-md md:h-72"
               polyline={polyline}
+              pins={shown === null ? undefined : [polyline[shown]]}
             />
-            <div className="space-y-1">
-              <p className="font-medium tabular-nums">
-                {facts({ ...route, source: null })}
-              </p>
-              <p className="text-sm break-words text-muted-foreground">
-                {[
-                  route.recordedAt
-                    ? m.training_route_from({
-                        name: route.name,
-                        date: new Date(route.recordedAt).toLocaleDateString(
-                          getDateLocale(getLocale()),
-                          { day: 'numeric', month: 'short', year: 'numeric' },
-                        ),
-                      })
-                    : route.name,
-                  route.source,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            </div>
+            <RouteDetails
+              {...route}
+              ascent={route.elevationGain}
+              surfaces={surfaces}
+              hovered={shown}
+              onHover={setHovered}
+              wide
+            />
+            <p className="text-sm break-words text-muted-foreground">
+              {[
+                route.recordedAt
+                  ? m.training_route_from({
+                      name: route.name,
+                      date: new Date(route.recordedAt).toLocaleDateString(
+                        getDateLocale(getLocale()),
+                        { day: 'numeric', month: 'short', year: 'numeric' },
+                      ),
+                    })
+                  : route.name,
+                route.source,
+                surfaces?.length &&
+                  !route.source?.includes(ROUTE_PLAN_CREDIT) &&
+                  ROUTE_PLAN_CREDIT,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"

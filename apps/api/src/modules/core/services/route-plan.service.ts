@@ -7,7 +7,9 @@ import {
   type PlanRouteDto,
   ROUTING_ERROR,
   type RoutePlanDto,
+  type RoutePoint,
   type RoutePosition,
+  type RouteSurface,
   type SearchPlacesQuery,
   type SnapPointDto,
   type SnappedPointDto,
@@ -16,12 +18,15 @@ import {
 import {
   type OrsFeature,
   type Way,
+  followPoints,
   joinWays,
   levelWith,
   measureRoute,
   rankLoops,
   readRoute,
+  readSurfaces,
   readWay,
+  routeLength,
 } from '../helpers/planned-route';
 import { RoutingServiceService } from './routing-service.service';
 
@@ -77,9 +82,14 @@ export class RoutePlanService {
       ),
     );
 
-    const routes = featuresOf(
-      await this.routing.ask(userId, 'directions', requests),
-    ).map((feature) => readRoute(feature, wanted));
+    const { data, limit } = await this.routing.ask(
+      userId,
+      'directions',
+      requests,
+    );
+    const routes = featuresOf(data).map((feature) =>
+      readRoute(feature, wanted),
+    );
     if (!routes.length) {
       throw new UnprocessableEntityException(ROUTING_ERROR.noWay);
     }
@@ -88,6 +98,7 @@ export class RoutePlanService {
         ? rankLoops(routes, wanted).slice(0, LOOP_SUGGESTIONS)
         : [routes[0].route],
       compared: routes.length,
+      limited: limit && { asked: count, by: limit },
       nextSeed: wanted.seed + count,
     };
   }
@@ -117,14 +128,13 @@ export class RoutePlanService {
     });
 
     if (stretches.length) {
-      const features = featuresOf(
-        await this.routing.ask(
-          userId,
-          'directions',
-          stretches.map((points) => this.directions(wanted, points)),
-          { every: true },
-        ),
+      const { data } = await this.routing.ask(
+        userId,
+        'directions',
+        stretches.map((points) => this.directions(wanted, points)),
+        { every: true },
       );
+      const features = featuresOf(data);
       if (features.length < stretches.length) {
         throw new UnprocessableEntityException(ROUTING_ERROR.noWay);
       }
@@ -147,8 +157,40 @@ export class RoutePlanService {
     return {
       routes: [measureRoute(way, wanted).route],
       compared: 1,
+      limited: null,
       nextSeed: wanted.seed,
     };
+  }
+
+  /**
+   * What an existing way runs on, in one request: the service follows it and
+   * says so. Empty when it finds no way there, or only another one.
+   */
+  async surfaces(
+    userId: number,
+    points: RoutePoint[],
+  ): Promise<RouteSurface[]> {
+    try {
+      const { data } = await this.routing.ask(userId, 'directions', [
+        {
+          method: 'POST',
+          // Hiking, for the paths a runner takes as well
+          url: `${ROUTING_PATH}/directions/${profileOf(true)}/geojson`,
+          data: {
+            coordinates: followPoints(points).map(flip),
+            // Not the nicest way between two points: the one that was run
+            preference: 'shortest',
+            instructions: false,
+            extra_info: ['surface'],
+          },
+        },
+      ]);
+      const [feature] = featuresOf(data);
+      return feature ? readSurfaces(feature, routeLength(points)) : [];
+    } catch (error) {
+      if (error instanceof UnprocessableEntityException) return [];
+      throw error;
+    }
   }
 
   private directions(
@@ -184,13 +226,14 @@ export class RoutePlanService {
     userId: number,
     { point, trail }: SnapPointDto,
   ): Promise<SnappedPointDto> {
-    const [answer] = (await this.routing.ask(userId, 'snapping', [
+    const { data } = await this.routing.ask(userId, 'snapping', [
       {
         method: 'POST',
         url: `${ROUTING_PATH}/snap/${profileOf(trail)}/json`,
         data: { locations: [flip(point)], radius: SNAP_RADIUS },
       },
-    ])) as {
+    ]);
+    const [answer] = data as {
       locations?: ({ location: number[]; snapped_distance?: number } | null)[];
     }[];
     const hit = answer?.locations?.[0];
@@ -205,13 +248,14 @@ export class RoutePlanService {
     userId: number,
     { text }: SearchPlacesQuery,
   ): Promise<PlaceDto[]> {
-    const [answer] = (await this.routing.ask(userId, 'geocoding', [
+    const { data } = await this.routing.ask(userId, 'geocoding', [
       {
         method: 'GET',
         url: '/pelias/v1/search',
         params: { text, size: MAX_PLACES },
       },
-    ])) as {
+    ]);
+    const [answer] = data as {
       features?: {
         geometry?: { coordinates?: number[] };
         properties?: { label?: string };

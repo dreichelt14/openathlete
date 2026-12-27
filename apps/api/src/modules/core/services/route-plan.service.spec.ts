@@ -1,4 +1,9 @@
-import { planRouteDtoSchema } from '@openathlete/shared';
+import {
+  ForbiddenException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+
+import { type RoutePoint, planRouteDtoSchema } from '@openathlete/shared';
 
 import { RoutePlanService } from './route-plan.service';
 import { RoutingServiceService } from './routing-service.service';
@@ -27,11 +32,14 @@ describe('RoutePlanService', () => {
   const plan = (body: object) =>
     service.plan(1, planRouteDtoSchema.parse(body));
 
+  const answers = (...data: unknown[]) =>
+    ask.mockResolvedValue({ data, limit: null });
+
   beforeEach(() => ask.mockReset());
 
   it('compares more loops only when there are wishes to compare by', async () => {
     ask.mockImplementation((_user, _use, requests: unknown[]) =>
-      Promise.resolve(requests.map(() => answer)),
+      Promise.resolve({ data: requests.map(() => answer), limit: null }),
     );
     const loop = { points: [[51, 13]], distance: 5000 };
 
@@ -43,7 +51,7 @@ describe('RoutePlanService', () => {
   });
 
   it('sends longitude first and one request for given points', async () => {
-    ask.mockResolvedValue([answer]);
+    answers(answer);
 
     const { routes } = await plan({
       points: [
@@ -79,22 +87,20 @@ describe('RoutePlanService', () => {
     };
 
     it('asks once for each stretch and joins it to what stays', async () => {
-      ask.mockResolvedValue([
-        {
-          features: [
-            {
-              geometry: {
-                coordinates: [
-                  [13, 51, 100],
-                  [13, 51.005, 100],
-                  [13, 51.01, 100],
-                ],
-              },
-              properties: { way_points: [0, 1, 2] },
+      answers({
+        features: [
+          {
+            geometry: {
+              coordinates: [
+                [13, 51, 100],
+                [13, 51.005, 100],
+                [13, 51.01, 100],
+              ],
             },
-          ],
-        },
-      ]);
+            properties: { way_points: [0, 1, 2] },
+          },
+        ],
+      });
       const { routes } = await plan(body);
 
       const [, , requests, options] = ask.mock.calls[0];
@@ -136,7 +142,7 @@ describe('RoutePlanService', () => {
     });
 
     it('does not join over a stretch without a way', async () => {
-      ask.mockResolvedValue([{ features: [] }]);
+      answers({ features: [] });
       await expect(plan(body)).rejects.toThrow('ROUTING_NO_WAY');
     });
 
@@ -156,7 +162,7 @@ describe('RoutePlanService', () => {
   });
 
   it('refuses an answer without a way', async () => {
-    ask.mockResolvedValue([{ features: [] }]);
+    answers({ features: [] });
     await expect(plan({ points: [[51, 13]], distance: 5000 })).rejects.toThrow(
       'ROUTING_NO_WAY',
     );
@@ -164,17 +170,82 @@ describe('RoutePlanService', () => {
 
   it('snaps a point, or says that no way is near', async () => {
     const point: [number, number] = [51, 13];
-    ask.mockResolvedValue([
-      { locations: [{ location: [13.1, 51.1], snapped_distance: 12 }] },
-    ]);
+    answers({ locations: [{ location: [13.1, 51.1], snapped_distance: 12 }] });
     expect(await service.snap(1, { point, trail: false })).toEqual({
       point: [51.1, 13.1],
       distance: 12,
       radius: 300,
     });
-    ask.mockResolvedValue([{ locations: [null] }]);
+    answers({ locations: [null] });
     expect(await service.snap(1, { point, trail: false })).toMatchObject({
       point: null,
+    });
+  });
+
+  it('says when a limit kept loops from being compared', async () => {
+    const limit = { per: 'minute', retryAfter: 12 };
+    ask.mockResolvedValue({ data: [answer, answer], limit });
+    expect(await plan({ points: [[51, 13]], distance: 5000 })).toMatchObject({
+      compared: 2,
+      limited: { asked: 3, by: limit },
+    });
+  });
+
+  describe('what a way runs on', () => {
+    const way: RoutePoint[] = [
+      [51, 13, null],
+      [51.01, 13, null],
+    ];
+    const ground = (north: number, value = 11) => ({
+      features: [
+        {
+          geometry: {
+            coordinates: [
+              [13, 51],
+              [13, 51 + north / 4],
+              [13, 51 + north],
+            ],
+          },
+          properties: {
+            extras: {
+              surface: {
+                values: [
+                  [0, 1, value && 3],
+                  [1, 2, value],
+                ],
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    it('is asked in one request that follows it closely', async () => {
+      answers(ground(0.01));
+      expect(await service.surfaces(1, way)).toEqual([
+        { group: 'nature', share: 75 },
+        { group: 'paved', share: 25 },
+      ]);
+      const [, use, requests] = ask.mock.calls[0];
+      expect(use).toBe('directions');
+      expect(requests).toHaveLength(1);
+      const { coordinates } = requests[0].data;
+      expect(coordinates).toHaveLength(50);
+      expect(coordinates[0]).toEqual([13, 51]);
+      expect(coordinates[49]).toEqual([13, 51.01]);
+    });
+
+    it('stays open when the service went another way, or none', async () => {
+      answers(ground(0.02));
+      expect(await service.surfaces(1, way)).toEqual([]);
+      answers(ground(0.01, 0));
+      expect(await service.surfaces(1, way)).toEqual([]);
+      ask.mockRejectedValue(new UnprocessableEntityException());
+      expect(await service.surfaces(1, way)).toEqual([]);
+      ask.mockRejectedValue(new ForbiddenException());
+      await expect(service.surfaces(1, way)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 });

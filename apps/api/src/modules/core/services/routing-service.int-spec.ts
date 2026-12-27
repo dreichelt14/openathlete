@@ -171,10 +171,20 @@ describe('RoutingServiceService (PostgreSQL)', () => {
         data: 'b',
       });
 
-    expect(await service.ask(userId, 'directions', [{}, {}])).toEqual([
-      'a',
-      'b',
-    ]);
+    expect(await service.ask(userId, 'directions', [{}, {}])).toEqual({
+      data: ['a', 'b'],
+      limit: null,
+    });
+    request
+      .mockResolvedValueOnce({ check: answered, data: 'a' })
+      .mockResolvedValueOnce({
+        check: { ...checks('busy')[0], retryAfter: 20 },
+        data: null,
+      });
+    expect(await service.ask(userId, 'directions', [{}, {}])).toEqual({
+      data: ['a'],
+      limit: { per: 'minute', retryAfter: 20 },
+    });
 
     const { quotas } = await service.status(userId);
     expect(quotas.map(({ remaining }) => remaining)).toEqual([
@@ -183,7 +193,7 @@ describe('RoutingServiceService (PostgreSQL)', () => {
     await expect(service.ask(otherId, 'directions', [{}])).rejects.toThrow(
       'ROUTING_KEY_REQUIRED',
     );
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(4);
   });
 
   it('tells a used up day from a refused key and a missing way', async () => {

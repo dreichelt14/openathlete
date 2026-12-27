@@ -1,6 +1,11 @@
 import { type RoutePoint, planRouteDtoSchema } from '@openathlete/shared';
 
-import { rankLoops, readRoute, steepestGrade } from './planned-route';
+import {
+  descentOf,
+  rankLoops,
+  readRoute,
+  steepestGrade,
+} from './planned-route';
 
 /** About 111 m of latitude */
 const STEP = 0.001;
@@ -55,6 +60,17 @@ describe('a planned route', () => {
       [51 + 2 * STEP, 13, 2],
     ];
     expect(steepestGrade(jump)).toBeLessThan(2.1);
+  });
+
+  it('goes down what it goes up, less the difference of its ends', () => {
+    const points: RoutePoint[] = [
+      [51, 13, 100],
+      [51.001, 13, 130],
+      [51.002, 13, 110],
+    ];
+    expect(descentOf(points, 30)).toBe(20);
+    expect(descentOf(points, null)).toBeNull();
+    expect(descentOf([...points, [51.003, 13, null]], 30)).toBeNull();
   });
 
   it('says where it misses the wishes, and when it cannot tell', () => {

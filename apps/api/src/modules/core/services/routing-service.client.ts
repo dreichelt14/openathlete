@@ -2,7 +2,11 @@ import axios, { type AxiosRequestConfig } from 'axios';
 
 import { Injectable } from '@nestjs/common';
 
-import { ROUTING_USES, type RoutingUse } from '@openathlete/shared';
+import {
+  ROUTING_USES,
+  ROUTING_WAIT_SECONDS,
+  type RoutingUse,
+} from '@openathlete/shared';
 
 const BASE_URL = 'https://api.heigit.org';
 const TIMEOUT_MS = 10_000;
@@ -42,12 +46,25 @@ export type RoutingCheck = {
   limit: number | null;
   remaining: number | null;
   resetsAt: string | null;
+  /** Seconds to wait; only when `busy` */
+  retryAfter?: number;
 };
 
 function count(value: unknown): number | null {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/**
+ * Seconds until a minute's limit is over. The reset may be that of the day,
+ * hours away: then it is not about this.
+ */
+function waitOf(headers: Record<string, unknown>, reset: number | null) {
+  const wait =
+    count(headers['retry-after']) ??
+    (reset ? reset - Math.floor(Date.now() / 1000) : 0);
+  return wait > 0 && wait <= ROUTING_WAIT_SECONDS ? wait : ROUTING_WAIT_SECONDS;
 }
 
 /** Reads one answer of the service: what is left is only in its headers. */
@@ -66,7 +83,9 @@ export function readRoutingAnswer(
     resetsAt:
       reset && reset < 1e11 ? new Date(reset * 1000).toISOString() : null,
   };
-  if (status === 429) return { ...check, outcome: 'busy' };
+  if (status === 429) {
+    return { ...check, outcome: 'busy', retryAfter: waitOf(headers, reset) };
+  }
   if (status === 401) return { ...check, outcome: 'rejected' };
   if (status === 403) {
     // The same status for a wrong key and for a used up day

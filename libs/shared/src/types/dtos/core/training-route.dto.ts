@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { SPORT_TYPE } from '../../misc';
+import type { RouteSurface } from './route-plan.dto';
 
 /**
  * Sports a route can be planned for, and taken from. Not virtual runs: their
@@ -86,6 +87,15 @@ export interface TrainingRouteDto {
   distance: number;
   /** Metres; null when the track has no altitude */
   elevationGain: number | null;
+  /** Metres; null when the track has no altitude */
+  descent: number | null;
+  /** Percent over the steepest 100 m uphill; null without altitudes */
+  grade: number | null;
+  /**
+   * What it runs on; null until it was looked up, empty when the routing
+   * service does not know the way
+   */
+  surfaces: RouteSurface[] | null;
   points: RoutePoint[];
   /** Who the track comes from, when they must be named */
   source: string | null;

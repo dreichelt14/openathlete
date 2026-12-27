@@ -51,6 +51,19 @@ describe('readRoutingAnswer', () => {
   });
 });
 
+it.each([
+  ['its own word', { 'retry-after': '12' }, 12],
+  ['the reset of the minute', { 'x-ratelimit-reset': '1030' }, 30],
+  ['a reset that is that of the day', { 'x-ratelimit-reset': '9000' }, 60],
+  ['nothing', {}, 60],
+])('waits after a 429 by %s', (_, headers, seconds) => {
+  jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  expect(readRoutingAnswer('directions', 429, headers, {}).retryAfter).toBe(
+    seconds,
+  );
+  jest.restoreAllMocks();
+});
+
 describe('RoutingServiceClient', () => {
   afterEach(() => jest.restoreAllMocks());
 

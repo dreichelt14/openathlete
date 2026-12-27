@@ -79,6 +79,8 @@ export const routes = {
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
     route: (eventId: Event['eventId']) => `/event/${eventId}/route`,
+    routeSurfaces: (eventId: Event['eventId']) =>
+      `/event/${eventId}/route/surfaces`,
     routeGpx: (eventId: Event['eventId']) => `/event/${eventId}/route/gpx`,
     routeCandidates: (eventId: Event['eventId']) =>
       `/event/${eventId}/route/candidates`,

@@ -6,10 +6,11 @@ import { RoutingServiceAPI } from './routing-service.api';
 
 export const routingServiceStatusKey = ['RoutingServiceAPI.status'];
 
-export const useRoutingServiceQuery = () =>
+export const useRoutingServiceQuery = (enabled = true) =>
   useQuery({
     queryKey: routingServiceStatusKey,
     queryFn: RoutingServiceAPI.status,
+    enabled,
   });
 
 /** Every change answers with the connection as it is now */

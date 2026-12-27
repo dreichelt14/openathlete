@@ -149,6 +149,53 @@ test('an athlete plans a loop, changes it on the map and saves it', async ({
   await expect(page.getByText('Round the park')).toBeVisible();
 });
 
+test('waits out the limit of a minute, and says what it cost', async ({
+  page,
+  request,
+}) => {
+  await playService(page);
+  await signIn(page, await createAthlete(request));
+  await page.goto('/dashboard/routes/plan');
+  await page.getByLabel('Start', { exact: true }).fill('Altmarkt');
+  await page.getByLabel('Start', { exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Altmarkt, Dresden' }).click();
+
+  await page.route(
+    '**/route-plan',
+    (route) =>
+      route.fulfill({
+        status: 429,
+        json: { statusCode: 429, message: 'ROUTING_TOO_FAST', retryAfter: 3 },
+      }),
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Suggest loops' }).click();
+  await expect(page.getByRole('button', { name: /^Go on in/ })).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Too many requests');
+  await expect(
+    page.getByRole('button', { name: 'Suggest loops' }),
+  ).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page.route(
+    '**/route-plan',
+    (route) =>
+      route.fulfill({
+        json: {
+          routes: [loop(1)],
+          compared: 1,
+          limited: { asked: 3, by: { per: 'day' } },
+          nextSeed: 3,
+        },
+      }),
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Suggest loops' }).click();
+  await expect(page.locator('[data-plan-limited]')).toContainText(
+    'Only 1 of 3 loops',
+  );
+});
+
 test('clicks set the start and finish of a way from A to B', async ({
   page,
   request,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { CoachRouteAPI } from '@/api/coach-route';
+import { RoutingServiceAPI } from '@/api/routing-service';
 import { TrainingRouteAPI } from '@/api/training-route';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
@@ -47,6 +48,9 @@ const route: TrainingRouteDto = {
   name: 'Elbe loop',
   distance: 8200,
   elevationGain: 45,
+  descent: 40,
+  grade: 6,
+  surfaces: null,
   points: [
     [51, 13, 110],
     [51.1, 13.1, null],
@@ -69,6 +73,12 @@ describe('the route of a session', () => {
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
+    vi.spyOn(RoutingServiceAPI, 'status').mockResolvedValue({
+      state: 'disconnected',
+      keyHint: null,
+      quotas: [],
+      checkedAt: null,
+    });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -147,7 +157,8 @@ describe('the route of a session', () => {
       body: { activityEventId: 11 },
     });
     expect(container.querySelector('[data-map]')).not.toBeNull();
-    expect(container.textContent).toContain('8.20 km · 45');
+    expect(container.textContent).toContain('8.20 km');
+    expect(container.textContent).toContain('45 m');
     expect(container.textContent).toContain('Garmin fenix 8');
   });
 
@@ -194,8 +205,49 @@ describe('the route of a session', () => {
       eventId: 7,
       body: { coachRouteId: 3 },
     });
-    expect(container.textContent).toContain('12.00 kmHeath loop');
+    expect(container.textContent).toContain('12.00 km');
+    expect(container.textContent).toContain('Heath loop');
     expect(container.textContent).not.toContain('training_route_from');
+  });
+
+  it('looks up what it runs on only with a key, and once', async () => {
+    const lookUp = vi
+      .spyOn(TrainingRouteAPI, 'getSurfaces')
+      .mockResolvedValue([{ group: 'nature', share: 100 }]);
+    const get = vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(route);
+    const ground = () =>
+      container.querySelector('[data-route-surfaces]')!.textContent;
+    const again = async () => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      await render();
+    };
+    await render();
+    expect(ground()).toContain('route_plan_ground_none');
+    expect(lookUp).not.toHaveBeenCalled();
+
+    vi.spyOn(RoutingServiceAPI, 'status').mockResolvedValue({
+      state: 'connected',
+      keyHint: null,
+      quotas: [],
+      checkedAt: null,
+    });
+    await again();
+    expect(ground()).toContain('route_plan_surface_nature');
+    expect(container.textContent).toContain('openrouteservice.org');
+
+    lookUp.mockRejectedValue(new Error());
+    await again();
+    expect(ground()).toContain('route_plan_ground_none');
+    expect(lookUp).toHaveBeenCalledTimes(2);
+
+    get.mockResolvedValue({
+      ...route,
+      surfaces: [{ group: 'paved', share: 100 }],
+    });
+    await again();
+    expect(ground()).toContain('route_plan_surface_paved');
+    expect(lookUp).toHaveBeenCalledTimes(2);
   });
 
   it('downloads the route as GPX', async () => {

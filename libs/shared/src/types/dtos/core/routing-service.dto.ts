@@ -36,6 +36,15 @@ export interface RoutingServiceStatusDto {
   checkedAt: string | null;
 }
 
+/** Seconds to wait when the service does not say how long: its window */
+export const ROUTING_WAIT_SECONDS = 60;
+
+/** The limit of the key that was met */
+export type RoutingLimit =
+  | { per: 'day' }
+  /** Seconds until requests are answered again */
+  | { per: 'minute'; retryAfter: number };
+
 /** Messages of the errors the app explains. */
 export const ROUTING_ERROR = {
   /** 403: the user has no working key */
@@ -46,7 +55,7 @@ export const ROUTING_ERROR = {
   unavailable: 'ROUTING_SERVICE_UNAVAILABLE',
   /** 429: the day's requests of the key are used up */
   exhausted: 'ROUTING_DAY_USED_UP',
-  /** 429: too many requests within a minute */
+  /** 429: too many requests within a minute; `retryAfter` says how long to wait */
   busy: 'ROUTING_TOO_FAST',
   /** 422: no way between the points, or none near one of them */
   noWay: 'ROUTING_NO_WAY',

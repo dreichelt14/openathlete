@@ -3,7 +3,7 @@ import { usePlanRouteMutation, useSnapPointMutation } from '@/api/route-plan';
 import { NameDialog } from '@/components/clubs/name-dialog';
 import { coachRouteError } from '@/components/coach-routes/upload-error';
 import { PlaceField } from '@/components/route-planner/place-field';
-import { planError } from '@/components/route-planner/plan-error';
+import { planError, waitAfter } from '@/components/route-planner/plan-error';
 import { PlanResult } from '@/components/route-planner/plan-result';
 import { PlannerMap } from '@/components/route-planner/planner-map';
 import { PlannerOptions } from '@/components/route-planner/planner-options';
@@ -29,6 +29,7 @@ import {
   positionsOf,
   shownRoute,
 } from '@/components/route-planner/planner-state';
+import { useCountdown } from '@/components/route-planner/use-countdown';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -96,6 +97,9 @@ export function RoutePlanner({
   const [settings, setSettings] = useState(initial);
   const [invalid, setInvalid] = useState<InvalidField | 'points' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** After too many requests in a minute: seconds until planning goes on */
+  const [wait, startWait] = useCountdown();
+  const [refused, setRefused] = useState(false);
   /** About the last click, shown on the map: the form is out of sight then */
   const [note, setNote] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ at: RoutePosition } | null>(null);
@@ -170,20 +174,31 @@ export function RoutePlanner({
 
   const plan = (body: PlanRouteInput) => {
     setError(null);
+    setRefused(false);
     setNote(null);
     setHovered(null);
     planRoute.mutate(body, {
       onSuccess: (result) => {
         setAsked(body);
+        if (result.limited?.by.per === 'minute')
+          startWait(result.limited.by.retryAfter);
         dispatch({
           type: 'planned',
           plan: result,
           through: body.points.length > 1,
         });
       },
-      onError: (failure) => setError(planError(failure)),
+      onError: (failure) => {
+        const seconds = waitAfter(failure);
+        if (seconds === undefined) return setError(planError(failure));
+        setRefused(true);
+        startWait(seconds);
+      },
     });
   };
+  // Gone by itself once planning goes on
+  const problem =
+    error ?? (refused && wait > 0 ? m.route_plan_error_fast() : null);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -399,13 +414,22 @@ export function RoutePlanner({
               fixed={fixed}
             />
           </fieldset>
-          {error && (
+          {problem && (
             <p role="alert" className="text-sm text-destructive-foreground">
-              {error}
+              {problem}
             </p>
           )}
-          <Button type="submit" className="w-full" isLoading={busy}>
-            {fixed ? m.route_plan_calculate() : m.route_plan_suggest()}
+          <Button
+            type="submit"
+            className="w-full tabular-nums"
+            isLoading={busy}
+            disabled={busy || wait > 0}
+          >
+            {wait > 0
+              ? m.route_plan_wait({ seconds: wait })
+              : fixed
+                ? m.route_plan_calculate()
+                : m.route_plan_suggest()}
           </Button>
         </form>
 
@@ -414,6 +438,16 @@ export function RoutePlanner({
             {state.stale && (
               <p role="status" className="text-sm font-medium">
                 {m.route_plan_stale()}
+              </p>
+            )}
+            {state.plan.limited && (
+              <p role="status" className="text-sm" data-plan-limited>
+                {(state.plan.limited.by.per === 'day'
+                  ? m.route_plan_limited_day
+                  : m.route_plan_limited_minute)({
+                  compared: state.plan.compared,
+                  asked: state.plan.limited.asked,
+                })}
               </p>
             )}
             <PlanResult
@@ -442,7 +476,7 @@ export function RoutePlanner({
               {asked && !state.through && (
                 <Button
                   variant="outline"
-                  disabled={state.stale || busy}
+                  disabled={state.stale || busy || wait > 0}
                   onClick={() => plan({ ...asked, seed: state.plan?.nextSeed })}
                 >
                   {m.route_plan_more()}

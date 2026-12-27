@@ -3,6 +3,8 @@ import {
   type PlannedRouteDto,
   type RouteMismatch,
   type RoutePoint,
+  type RoutePosition,
+  type RouteSurface,
   type SurfaceGroup,
   type Terrain,
 } from '@openathlete/shared';
@@ -21,6 +23,10 @@ const TERRAIN_CLIMB: Record<Terrain, { min?: number; max?: number }> = {
 const GRADE_WINDOW = 100;
 /** A loop further off the distance than this is no match, however pretty */
 const MAX_DEVIATION = 0.2;
+/** Points the service takes to follow a way */
+const MAX_FOLLOWED = 50;
+/** A followed way further off the length of the real one took other paths */
+const MAX_DETOUR = 0.15;
 
 /** The service's surface numbers; what is missing here is `other` */
 const SURFACES: Record<number, SurfaceGroup> = {
@@ -109,6 +115,38 @@ export function steepestGrade(points: RoutePoint[]): number | null {
   for (const start of starts)
     most = Math.max(most, high(start + window) - low(start));
   return (most / window) * 100;
+}
+
+/**
+ * Metres down that go with the metres up: start and end say the difference,
+ * whatever way the climbs were counted. Null without altitudes.
+ */
+export function descentOf(
+  points: RoutePoint[],
+  ascent: number | null,
+): number | null {
+  const known = altitudes(points);
+  if (!known || ascent === null) return null;
+  return Math.max(0, Math.round(ascent - (known.at(-1)! - known[0])));
+}
+
+/** Points at even distances along a way, for the service to follow it */
+export function followPoints(points: RoutePoint[]): RoutePosition[] {
+  const at = distances(points);
+  const step = at.at(-1)! / (MAX_FOLLOWED - 1);
+  let i = 0;
+  return Array.from({ length: MAX_FOLLOWED }, (_, n) => {
+    while (i < at.length - 2 && at[i + 1] < n * step) i++;
+    const [lat, lon] = points[i];
+    const [nextLat, nextLon] = points[i + 1];
+    const share = Math.min(1, (n * step - at[i]) / (at[i + 1] - at[i] || 1));
+    // Across the antimeridian a point is as good as one between
+    if (Math.abs(nextLon - lon) > 180) return [lat, lon];
+    return [
+      round(lat + share * (nextLat - lat), 6),
+      round(lon + share * (nextLon - lon), 6),
+    ];
+  });
 }
 
 /** Where a route misses the climbs asked for, and by how much in all */
@@ -228,25 +266,44 @@ export function joinWays(parts: Way[]): Way {
   };
 }
 
-/** A way as the app shows it, measured against the wishes */
-export function measureRoute(
-  { points, segments, waypoints }: Way,
-  wanted: PlanRouteDto,
-) {
+/** What a way is made of, most first */
+function surfacesOf({
+  points,
+  segments,
+}: Pick<Way, 'points' | 'segments'>): RouteSurface[] {
   const at = distances(points);
   const distance = at.at(-1) ?? 0;
   const metres: Partial<Record<SurfaceGroup, number>> = {};
   for (const [from, to, group] of segments)
     metres[group] = (metres[group] ?? 0) + (at[to] ?? distance) - at[from];
-  const surfaces = (Object.entries(metres) as [SurfaceGroup, number][])
+  return (Object.entries(metres) as [SurfaceGroup, number][])
     .map(([group, length]) => ({
       group,
       share: distance ? round((length / distance) * 100, 1) : 0,
     }))
     .sort((a, b) => b.share - a.share);
+}
 
+/** The ground under a way the service followed; empty when it could not */
+export function readSurfaces(
+  feature: OrsFeature,
+  length: number,
+): RouteSurface[] {
+  const way = readWay(feature);
+  if (Math.abs(routeLength(way.points) - length) > MAX_DETOUR * length)
+    return [];
+  const surfaces = surfacesOf(way);
+  return surfaces.every(({ group }) => group === 'unknown') ? [] : surfaces;
+}
+
+/** A way as the app shows it, measured against the wishes */
+export function measureRoute(
+  { points, segments, waypoints }: Way,
+  wanted: PlanRouteDto,
+) {
+  const surfaces = surfacesOf({ points, segments });
   const measured = {
-    distance: Math.round(distance),
+    distance: Math.round(routeLength(points)),
     ascent: climb(points),
     grade: steepestGrade(points),
   };
