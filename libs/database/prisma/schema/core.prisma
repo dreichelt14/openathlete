@@ -155,6 +155,7 @@ model User {
   activityChatNotices       ActivityChatNotice[]
   coachNotes                CoachNote[]
   coachNotebook             CoachNotebook?
+  eventDrafts               EventDraft[]
   questionnaires            Questionnaire[]
   storedFiles               StoredFile[]
   subscription              Subscription?

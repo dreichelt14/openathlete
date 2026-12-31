@@ -1,0 +1,35 @@
+// ============================================================================
+// Event Drafts
+// ============================================================================
+// Sessions a coach prepares before the athlete sees them. Not a flag on
+// `event`: calendars, watch exports, reminders, feeds, emails and assistants
+// all read that table, and each would have to remember to leave drafts out.
+// ============================================================================
+
+model EventDraft {
+  // primary key
+  eventDraftId Int @id @default(autoincrement()) @map("event_draft_id")
+
+  // fields
+  /// Copied from the content, to sort by
+  startDate DateTime @map("start_date")
+  /// The session to create, as `POST /event` takes it
+  content   Json
+
+  /// Set while it is being published, so two clicks create one session
+  publishingAt DateTime? @map("publishing_at")
+
+  // relationships
+  coach       User    @relation(fields: [coachUserId], references: [userId], onDelete: Cascade)
+  coachUserId Int     @map("coach_user_id")
+  athlete     Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId   Int     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([coachUserId, athleteId, startDate])
+  @@index([athleteId])
+  @@map("event_draft")
+}

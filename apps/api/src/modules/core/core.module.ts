@@ -17,6 +17,7 @@ import { CoachRouteController } from './controllers/coach-route.controller';
 import { CoachController } from './controllers/coach.controller';
 import { CycleController } from './controllers/cycle.controller';
 import { EquipmentController } from './controllers/equipment.controller';
+import { EventDraftController } from './controllers/event-draft.controller';
 import { EventTemplateFolderController } from './controllers/event-template-folder.controller';
 import { EventTemplateController } from './controllers/event-template.controller';
 import { ExerciseController } from './controllers/exercise.controller';
@@ -62,6 +63,7 @@ import { DemoAthleteService } from './services/demo-athlete.service';
 import { EquipmentService } from './services/equipment.service';
 import { EventBatchService } from './services/event-batch.service';
 import { EventBulkService } from './services/event-bulk.service';
+import { EventDraftService } from './services/event-draft.service';
 import { EventSeriesService } from './services/event-series.service';
 import { EventTemplateFolderService } from './services/event-template-folder.service';
 import { EventTemplateService } from './services/event-template.service';
@@ -129,6 +131,7 @@ import { YearReviewService } from './services/year-review.service';
     RecordController,
     EquipmentController,
     CoachNoteController,
+    EventDraftController,
     InjuryController,
     MetricController,
     SleepNightController,
@@ -168,6 +171,7 @@ import { YearReviewService } from './services/year-review.service';
     WbalService,
     EquipmentService,
     CoachNoteService,
+    EventDraftService,
     InjuryService,
     MetricService,
     SleepNightService,

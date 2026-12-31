@@ -197,6 +197,11 @@ export const routes = {
     update: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
     delete: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
   },
+  eventDraft: {
+    list: '/event-drafts',
+    one: (eventDraftId: number) => `/event-drafts/${eventDraftId}`,
+    publish: '/event-drafts/publish',
+  },
   world: {
     progress: '/world/progress',
     start: '/world/progress/start',

@@ -5,6 +5,7 @@ export * from './training-objectives.dto';
 export * from './create-event.dto';
 export * from './update-event.dto';
 export * from './duplicate-event.dto';
+export * from './event-draft.dto';
 export * from './mark-session-done.dto';
 export * from './repeat-event.dto';
 export * from './shift-events.dto';

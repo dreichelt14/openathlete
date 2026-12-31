@@ -56,6 +56,7 @@ const EXPORTED_TABLES = [
   'equipment',
   'event',
   'garmin_personal_connection',
+  'event_draft',
   'event_template',
   'lifecycle_email',
   'message',
@@ -130,6 +131,7 @@ interface ExportDocument {
   trainingPlanLibrary: { name: string }[];
   aiAssistant: { messages: { blocks: { content: string }[] }[] }[];
   coachNotes: { title: string }[];
+  eventDrafts: { content: { name: string } }[];
   questionnaires: { title: string; questions: { label: string }[] }[];
   customExercises: { name: string }[];
   workoutBlocks: { name: string }[];
@@ -246,6 +248,10 @@ describe('AccountExportService (PostgreSQL)', () => {
     expect(data.coachNotes.map((note) => note.title)).toEqual([
       'Coach',
       'Mine',
+    ]);
+    // The sessions the user prepared, never those prepared for them
+    expect(data.eventDrafts.map((draft) => draft.content.name)).toEqual([
+      'By the athlete',
     ]);
     // The questionnaires the user wrote as a coach
     expect(

@@ -147,6 +147,11 @@ export const accountFixtureSql = [
     (9002, 'Drills', 'https://video.example/drills', 1002, NULL, ${now}),
     (9003, 'Coach', 'About my coach', 1001, 2002, ${now}),
     (9004, 'Mine', 'General', 1001, NULL, ${now})`,
+  // Sessions prepared out of the athlete's sight, one by each account for the
+  // other: both go, with their author or with their athlete
+  `INSERT INTO event_draft (event_draft_id, start_date, content, coach_user_id, athlete_id, updated_at) VALUES
+    (9101, ${now}, '{"type":"NOTE","name":"By the coach","description":"Camp","startDate":"2026-06-01T08:00:00.000Z","endDate":"2026-06-01T09:00:00.000Z"}', 1002, 2001, ${now}),
+    (9102, ${now}, '{"type":"NOTE","name":"By the athlete","description":"Camp","startDate":"2026-06-01T08:00:00.000Z","endDate":"2026-06-01T09:00:00.000Z"}', 1001, 2002, ${now})`,
   `INSERT INTO coach_notebook (coach_user_id, content, updated_at) VALUES (1001, 'Mine', ${now}), (1002, 'Coach', ${now})`,
   // Images: the athlete's in a note and in the conversation, the coach's in
   // the conversation

@@ -32,6 +32,7 @@ import type {
   CreateEventDto,
   CreateWorkoutStepDto,
   Event,
+  EventDraftContent,
   SPORT_TYPE,
   UpdateEventDto,
 } from '@openathlete/shared';
@@ -96,6 +97,8 @@ type P = Common &
         prefilledData?: DialogCreateEventDto;
         /** Whose calendar; the calendar's own by default */
         athleteId?: number;
+        /** Saves a draft, out of the athlete's sight, instead of the event */
+        saveDraft?: (content: EventDraftContent) => Promise<void>;
       }
     | {
         event?: DialogEvent;
@@ -132,6 +135,7 @@ export function CreateEventDialog({
     ('athleteId' in rest && rest.athleteId) || calendar.athleteId;
   const edit = 'event' in rest;
   const create = 'type' in rest && 'date' in rest;
+  const saveDraft = 'saveDraft' in rest ? rest.saveDraft : undefined;
 
   const type = create
     ? ('type' in rest && rest.type) || EVENT_TYPE.TRAINING
@@ -257,6 +261,7 @@ export function CreateEventDialog({
     chooseSeriesScope,
     onSaved,
     saveRoute,
+    saveDraft,
   );
 
   // The session ends its planned duration after it starts, however set
@@ -309,7 +314,10 @@ export function CreateEventDialog({
   // A plan can be repeated when created, and later too, as long as it is
   // not in a series yet: a session dropped from the library starts single
   const canRepeat =
-    !isTemplate && type !== EVENT_TYPE.ACTIVITY && (create || !isSeriesEvent);
+    !isTemplate &&
+    !saveDraft &&
+    type !== EVENT_TYPE.ACTIVITY &&
+    (create || !isSeriesEvent);
   const deleteEvent = async () => {
     if (!('event' in rest) || !rest.event) return;
     const { eventId } = rest.event;
@@ -543,10 +551,10 @@ export function CreateEventDialog({
         <Button
           type="submit"
           className="flex-1 max-md:min-h-12 max-md:text-base"
-          isLoading={isSubmitting}
+          isLoading={isSubmitting || methods.formState.isSubmitting}
           data-event-submit
         >
-          {edit ? m.save() : m.create()}
+          {saveDraft ? m.draft_submit() : edit ? m.save() : m.create()}
         </Button>
         {edit && !isTemplate && 'event' in rest && rest.event && (
           <Button
@@ -566,7 +574,7 @@ export function CreateEventDialog({
           </Button>
         )}
       </div>
-      {create && type !== EVENT_TYPE.ACTIVITY && (
+      {create && !saveDraft && type !== EVENT_TYPE.ACTIVITY && (
         <RHFCheckbox name="saveAsTemplate" label={m.save_event_as_template()} />
       )}
     </div>
@@ -576,7 +584,9 @@ export function CreateEventDialog({
     ? m.edit_template()
     : edit
       ? EDIT_TITLES[type]()
-      : PLAN_TITLES[type]();
+      : saveDraft
+        ? `${m.draft_label()} · ${PLAN_TITLES[type]()}`
+        : PLAN_TITLES[type]();
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -619,14 +629,18 @@ export function CreateEventDialog({
                 onFollowWorkout={followWorkout}
                 hasGoals={hasGoals}
               />
-              {!isTemplate && sportValue && isRouteSport(sportValue) && (
-                <RouteField
-                  eventId={'event' in rest ? rest.event?.eventId : undefined}
-                  athleteId={workoutAthleteId ?? undefined}
-                  choice={routeChoice}
-                  onChange={setRouteChoice}
-                />
-              )}
+              {/* A route hangs on a saved session: it is chosen after */}
+              {!isTemplate &&
+                !saveDraft &&
+                sportValue &&
+                isRouteSport(sportValue) && (
+                  <RouteField
+                    eventId={'event' in rest ? rest.event?.eventId : undefined}
+                    athleteId={workoutAthleteId ?? undefined}
+                    choice={routeChoice}
+                    onChange={setRouteChoice}
+                  />
+                )}
               {canRepeat && <RepeatFields startDate={startDateValue} />}
               <div className="md:mt-auto">{actions}</div>
             </aside>

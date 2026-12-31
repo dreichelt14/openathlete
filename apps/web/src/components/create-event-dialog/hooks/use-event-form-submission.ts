@@ -20,9 +20,10 @@ import type {
   CreateEventDto,
   CreateWorkoutStepDto,
   Event,
+  EventDraftContent,
   UpdateEventDto,
 } from '@openathlete/shared';
-import { EVENT_TYPE } from '@openathlete/shared';
+import { EVENT_TYPE, eventDraftContentSchema } from '@openathlete/shared';
 
 import type { SeriesScope } from '../../calendar/series-scope-dialog';
 import { endOfLocalDateInput } from '../../calendar/utils/local-date';
@@ -56,6 +57,8 @@ export function useEventFormSubmission(
    * copies of a repeated session are made after it, so they have it too.
    */
   complete?: (saved: Event[]) => Promise<void>,
+  /** Takes the content instead of the API: the caller saves and closes */
+  saveDraft?: (content: EventDraftContent) => Promise<void>,
 ) {
   const edit = 'event' in props;
   const create = 'type' in props && 'date' in props;
@@ -192,6 +195,16 @@ export function useEventFormSubmission(
             ...(endDate && { endDate }),
           };
 
+          if (saveDraft) {
+            await saveDraft(
+              eventDraftContentSchema.parse({
+                ...baseEventData,
+                workout: { steps: workoutSteps },
+              }),
+            );
+            return;
+          }
+
           // For training events, always include workout (even if empty)
           if (data.type === EVENT_TYPE.TRAINING) {
             const eventWithWorkout = {
@@ -248,6 +261,7 @@ export function useEventFormSubmission(
       updateEventMutation,
       createEventTemplateMutation,
       chooseSeriesScope,
+      saveDraft,
     ],
   );
 

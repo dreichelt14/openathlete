@@ -253,6 +253,20 @@ export class AccountExportService {
         orderBy: { coachNoteId: 'asc' },
       }),
     );
+    // The sessions the user prepared as a coach and has not published
+    write(
+      'eventDrafts',
+      await this.prisma.eventDraft.findMany({
+        where: { coachUserId: userId },
+        select: {
+          athleteId: true,
+          content: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { eventDraftId: 'asc' },
+      }),
+    );
     // The questionnaires the user wrote as a coach
     write(
       'questionnaires',
