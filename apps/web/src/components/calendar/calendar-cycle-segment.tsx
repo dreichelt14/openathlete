@@ -20,6 +20,7 @@ import {
   cycleBackground,
   cycleKindIcon,
   isUnavailableKind,
+  possibleSportsText,
 } from './utils/cycle-kind';
 
 interface P {
@@ -113,7 +114,13 @@ export function CalendarCycleSegment({ segment }: P) {
             left: leftOffset,
             right: rightOffset,
           }}
-          title={`${segment.cycle.name}${segment.cycle.description ? `\n${segment.cycle.description}` : ''}`}
+          title={[
+            segment.cycle.name,
+            possibleSportsText(segment.cycle),
+            segment.cycle.description,
+          ]
+            .filter(Boolean)
+            .join('\n')}
           onClick={(e) => {
             e.stopPropagation();
             viewCycle(segment.cycle.cycleId);
