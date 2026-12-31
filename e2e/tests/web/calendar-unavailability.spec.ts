@@ -149,6 +149,15 @@ test('a trip that leaves running possible asks about the other sports only', asy
   const review = page.locator('[data-unavailable-review]');
   await expect(review).toContainText('Long ride');
   await expect(review).not.toContainText('Hotel run');
+  await review.getByRole('radio', { name: /keep/i }).click();
+  await review.getByRole('button').last().click();
+  await expect(review).toHaveCount(0);
+  // Its bar shows the sports still possible, on its last day
+  await expect(
+    page
+      .locator(`[data-calendar-day="${dayKey(wednesday)}"]`)
+      .locator('[data-period-sport-icons]'),
+  ).toHaveAttribute('aria-label', 'Still possible: Running');
   expect(problems).toEqual([]);
 });
 
