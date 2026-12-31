@@ -1,0 +1,11 @@
+{
+  "name": "OpenAthlete period sports test",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": false }
+  },
+  "hostRequirements": { "cpus": 4, "memory": "16gb" },
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "OpenAthlete" } },
+  "postCreateCommand": "bash .devcontainer/start.sh"
+}
