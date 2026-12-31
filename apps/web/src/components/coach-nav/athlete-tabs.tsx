@@ -1,6 +1,8 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
+import { Columns2 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import {
@@ -68,6 +70,16 @@ export function AthleteTabs() {
           {label(page)}
         </Link>
       ))}
+      {(athletes?.length ?? 0) > 1 && (
+        <Link
+          to={`${getPath(['dashboard', 'coachSideBySide'])}?left=${route.athleteId}`}
+          className="ml-auto flex shrink-0 items-center gap-1.5 px-3 pb-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          data-side-by-side-link
+        >
+          <Columns2 className="size-4" />
+          {m.side_by_side_button()}
+        </Link>
+      )}
     </nav>
   );
 }

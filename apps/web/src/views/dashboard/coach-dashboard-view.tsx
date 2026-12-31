@@ -82,6 +82,7 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardList,
+  Columns2,
   Columns3,
   Eye,
   MessageCircle,
@@ -759,6 +760,12 @@ export function CoachDashboardView() {
           </Link>
         </Button>
       )}
+      <Button variant="outline" asChild data-side-by-side-button>
+        <Link to={getPath(['dashboard', 'coachSideBySide'])}>
+          <Columns2 className="h-4 w-4" />
+          {m.side_by_side_button()}
+        </Link>
+      </Button>
       <Button variant="outline" asChild>
         <Link to={getPath(['dashboard', 'notes'])}>
           <NotebookPen className="h-4 w-4" />

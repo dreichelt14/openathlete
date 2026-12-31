@@ -265,6 +265,7 @@ export const useGetMyEventsQuery = (
   endDate?: Date,
   opt?: QueryOptions<Awaited<ReturnType<typeof EventAPI.getMyEvents>>> & {
     calendarSummary?: boolean;
+    enabled?: boolean;
   },
 ) => {
   const { calendarSummary = false, ...queryOptions } = opt ?? {};
