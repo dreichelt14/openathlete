@@ -932,7 +932,7 @@ function fromSegment(
  * read as stored: they must be shortened before the session is written back.
  */
 export function fromStoredWorkout(
-  steps: StoredStep[],
+  steps: (StoredStep | CreateWorkoutStepDto)[],
   zoneNames: Map<number, string> = new Map(),
 ): Workout {
   const plain = normalizeWorkoutForCreate({ steps }).steps;

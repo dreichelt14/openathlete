@@ -25,7 +25,13 @@ import {
 } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 
-import { AthleteScope, ToolError, athleteIdInput, run } from '../context';
+import {
+  AthleteScope,
+  ToolContext,
+  ToolError,
+  athleteIdInput,
+  run,
+} from '../context';
 import { localDate, localTime } from '../dates';
 import {
   CALENDAR_INCLUDE,
@@ -48,7 +54,7 @@ import { checkExercises, customExercisesOnce } from './exercise.tools';
 const DEFAULT_TIME = '12:00';
 const HOUR_MS = 3600 * 1000;
 
-const sessionFields = {
+export const sessionFields = {
   name: z.string().min(1).max(100),
   sport: z
     .nativeEnum(SPORT_TYPE)
@@ -107,7 +113,7 @@ const sessionFields = {
     ),
 };
 
-const sessionInput = z.object({
+export const sessionInput = z.object({
   type: z.enum(['training', 'race', 'note']).default('training'),
   date: localDate(),
   time: localTime()
@@ -153,7 +159,7 @@ const at = (index: number, message: string) =>
   new ToolError(`sessions[${index}]: ${message}`);
 
 /** The problem with the zones a workout uses, if any */
-async function zoneProblems(
+export async function zoneProblems(
   deps: ToolDeps,
   athleteId: number,
   workout: Workout | undefined,
@@ -178,7 +184,7 @@ function checkWorkout(
   if (problems.length) throw where(problems.join('; '));
 }
 
-function plannedFields(
+export function plannedFields(
   input: Partial<z.infer<z.ZodObject<typeof sessionFields>>>,
   seconds: number | null | undefined,
 ) {
@@ -199,7 +205,7 @@ function plannedFields(
  * A race's place and links, checked as the app checks them; an error
  * message for anything else than a race carrying them.
  */
-function raceFields(
+export function raceFields(
   input: Pick<SessionInput, 'location' | 'links'>,
   isRace: boolean,
 ): { fields: object } | { error: string } {
@@ -290,6 +296,115 @@ function toCreateDto(
       : null,
   } as CreateEventDto;
 }
+
+/**
+ * The sessions of one call, ready to save. They are all checked before any is
+ * saved, and every problem is reported at once.
+ */
+export async function toCreateDtos(
+  deps: ToolDeps,
+  ctx: ToolContext,
+  scope: AthleteScope,
+  sessions: SessionInput[],
+): Promise<CreateEventDto[]> {
+  const problems: string[] = [];
+  const dtos: CreateEventDto[] = [];
+  // One load of the custom exercises for all sessions
+  const custom = customExercisesOnce(deps, ctx);
+  for (const [index, session] of sessions.entries()) {
+    try {
+      // Collected, not thrown: every problem of every session at once
+      const exercises = await checkExercises(custom, session.workoutSteps);
+      const zones = await zoneProblems(
+        deps,
+        scope.athleteId,
+        session.workoutSteps,
+      );
+      for (const message of [
+        ...workoutProblems(session.workoutSteps ?? []),
+        ...zones,
+        ...exercises.problems,
+      ]) {
+        problems.push(at(index, message).message);
+      }
+      const dto = toCreateDto(
+        { ...session, workoutSteps: exercises.workout },
+        scope,
+        index,
+      );
+      dtos.push(dto);
+    } catch (error) {
+      if (!(error instanceof ToolError)) throw error;
+      problems.push(error.message);
+    }
+  }
+  if (problems.length) {
+    throw new ToolError(`${problems.join('\n')}\nNothing was saved.`);
+  }
+  return dtos;
+}
+
+type DurationStep = NonNullable<
+  Parameters<typeof calculateWorkoutDuration>[0]['steps']
+>[number];
+type ExerciseStep = { exerciseRef?: string | null; name?: string | null };
+/** What a new workout is checked against: a stored session, or a draft */
+type TrainingWithWorkout = {
+  sport: string;
+  goalDuration?: number | null;
+  workout?: {
+    steps: (DurationStep &
+      ExerciseStep & { repeatBlock?: { childSteps: ExerciseStep[] } | null })[];
+  } | null;
+} | null;
+
+/**
+ * The planned duration a session takes with a new workout: its total,
+ * unless the stored duration was set apart from the old workout's, by a
+ * coach in the app or by an agent; that one stays (undefined: unchanged)
+ */
+export const durationOfNewWorkout = (
+  training: TrainingWithWorkout,
+  workout: Workout,
+  sport: SPORT_TYPE | undefined,
+): number | undefined => {
+  if (training) {
+    const before = training.workout
+      ? calculateWorkoutDuration(
+          training.workout,
+          {},
+          training.sport as SPORT_TYPE,
+        )
+      : null;
+    if (isDurationSetByHand(training.goalDuration, before)) return undefined;
+  }
+  return (
+    workoutSeconds(
+      workout,
+      sport ?? (training?.sport as SPORT_TYPE | undefined),
+    ) || undefined
+  );
+};
+
+/**
+ * Exercise refs the session already stores, with the name stored for each
+ * (the first one, if the ref is stored both with and without a name)
+ */
+export const storedExercises = (
+  training: TrainingWithWorkout,
+): Map<string, string | null> => {
+  const steps = training?.workout?.steps ?? [];
+  const stored = new Map<string, string | null>();
+  for (const step of [
+    ...steps,
+    ...steps.flatMap((step) => step.repeatBlock?.childSteps ?? []),
+  ]) {
+    if (step.exerciseRef && !stored.get(step.exerciseRef)) {
+      stored.set(step.exerciseRef, step.name || null);
+    }
+  }
+  return stored;
+};
 
 /** What a link changes, read before it is made */
 const LINK_SELECT = {
@@ -407,55 +522,6 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         workout: { include: WORKOUT_STEPS_INCLUDE },
       },
     });
-  type StoredTraining = Awaited<ReturnType<typeof trainingOf>>;
-
-  /**
-   * The planned duration a session takes with a new workout: its total,
-   * unless the stored duration was set apart from the old workout's, by a
-   * coach in the app or by an agent; that one stays (undefined: unchanged)
-   */
-  const durationOfNewWorkout = (
-    training: StoredTraining,
-    workout: Workout,
-    sport: SPORT_TYPE | undefined,
-  ): number | undefined => {
-    if (training) {
-      const before = training.workout
-        ? calculateWorkoutDuration(
-            training.workout,
-            {},
-            training.sport as SPORT_TYPE,
-          )
-        : null;
-      if (isDurationSetByHand(training.goalDuration, before)) return undefined;
-    }
-    return (
-      workoutSeconds(
-        workout,
-        sport ?? (training?.sport as SPORT_TYPE | undefined),
-      ) || undefined
-    );
-  };
-
-  /**
-   * Exercise refs the session already stores, with the name stored for each
-   * (the first one, if the ref is stored both with and without a name)
-   */
-  const storedExercises = (
-    training: StoredTraining,
-  ): Map<string, string | null> => {
-    const steps = training?.workout?.steps ?? [];
-    const stored = new Map<string, string | null>();
-    for (const step of [
-      ...steps,
-      ...steps.flatMap((step) => step.repeatBlock?.childSteps ?? []),
-    ]) {
-      if (step.exerciseRef && !stored.get(step.exerciseRef)) {
-        stored.set(step.exerciseRef, step.name || null);
-      }
-    }
-    return stored;
-  };
 
   registerTool(
     server,
@@ -479,44 +545,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     ({ athleteId, sessions }) =>
       run(itemsOutput, async () => {
         const scope = await ctx.athlete(athleteId);
-        // Check them all before saving any, and report every problem at once
-        const problems: string[] = [];
-        const dtos: CreateEventDto[] = [];
-        // One load of the custom exercises for all sessions
-        const custom = customExercisesOnce(deps, ctx);
-        for (const [index, session] of sessions.entries()) {
-          try {
-            // Collected, not thrown: every problem of every session at once
-            const exercises = await checkExercises(
-              custom,
-              session.workoutSteps,
-            );
-            const zones = await zoneProblems(
-              deps,
-              scope.athleteId,
-              session.workoutSteps,
-            );
-            for (const message of [
-              ...workoutProblems(session.workoutSteps ?? []),
-              ...zones,
-              ...exercises.problems,
-            ]) {
-              problems.push(at(index, message).message);
-            }
-            const dto = toCreateDto(
-              { ...session, workoutSteps: exercises.workout },
-              scope,
-              index,
-            );
-            dtos.push(dto);
-          } catch (error) {
-            if (!(error instanceof ToolError)) throw error;
-            problems.push(error.message);
-          }
-        }
-        if (problems.length) {
-          throw new ToolError(`${problems.join('\n')}\nNothing was saved.`);
-        }
+        const dtos = await toCreateDtos(deps, ctx, scope, sessions);
 
         const created: number[] = [];
         try {

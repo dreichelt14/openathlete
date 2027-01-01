@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 
 import {
   EVENT_TYPE,
@@ -118,21 +122,94 @@ describe('EventDraftService (PostgreSQL)', () => {
     );
   });
 
-  it('never shows a draft to another coach of the athlete', async () => {
-    const { eventDraftId } = await draft('Intervals', 2);
-    const other: AuthUser = { ...coach, userId: 1001 };
+  describe('with several coaches', () => {
+    const colleague: AuthUser = { ...coach, userId: 1003 };
+    beforeEach(async () => {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "user" (user_id, email, password, first_name, last_name, updated_at) VALUES (1003, 'colleague@example.com', 'x', 'Col', 'League', now())`,
+      );
+    });
 
-    expect(await service.list(other, ATHLETE_ID)).toEqual([]);
-    await expect(
-      service.update(other, eventDraftId, { content: session('Mine', 3) }),
-    ).rejects.toBeInstanceOf(NotFoundException);
-    expect(
-      await service.publish(other, {
+    it('shares the drafts, with who wrote each', async () => {
+      await draft('Intervals', 2);
+      await service.create(colleague, {
+        athleteId: ATHLETE_ID,
+        content: session('Long run', 7),
+      });
+
+      for (const user of [coach, colleague]) {
+        const drafts = await service.list(user, ATHLETE_ID);
+        expect(
+          drafts.map(({ content, author }) => [content.name, author.userId]),
+        ).toEqual([
+          ['Intervals', 1002],
+          ['Long run', 1003],
+        ]);
+      }
+    });
+
+    it('lets each change, delete and publish the drafts of the other', async () => {
+      const first = await draft('Intervals', 2);
+      const second = await draft('Long run', 7);
+
+      const moved = await service.update(colleague, first.eventDraftId, {
+        content: session('Hills', 3),
+      });
+      // It stays the draft of who wrote it
+      expect(moved.author.userId).toBe(1002);
+      expect(moved.content.name).toBe('Hills');
+
+      await service.delete(colleague, second.eventDraftId);
+      await service.publish(colleague, {
+        athleteId: ATHLETE_ID,
+        eventDraftIds: [first.eventDraftId],
+      });
+      expect(createEvent).toHaveBeenCalledWith(
+        colleague,
+        expect.objectContaining({ name: 'Hills' }),
+      );
+      expect(await names()).toEqual([]);
+    });
+
+    it('refuses to overwrite what the other saved meanwhile', async () => {
+      const { eventDraftId, updatedAt } = await draft('Intervals', 2);
+      const save = (user: AuthUser, name: string) =>
+        service.update(user, eventDraftId, {
+          content: session(name, 2),
+          updatedAt,
+        });
+      const results = await Promise.allSettled([
+        save(coach, 'Mine'),
+        save(colleague, 'Theirs'),
+      ]);
+
+      const refused = results.filter((result) => result.status === 'rejected');
+      expect(refused).toHaveLength(1);
+      expect(refused[0].reason).toBeInstanceOf(ConflictException);
+    });
+
+    it('says a draft is gone once the other has published it', async () => {
+      const { eventDraftId } = await draft('Intervals', 2);
+      await service.publish(colleague, {
         athleteId: ATHLETE_ID,
         eventDraftIds: [eventDraftId],
-      }),
-    ).toEqual({ eventIds: [], failed: [] });
-    expect(createEvent).not.toHaveBeenCalled();
+      });
+      await expect(
+        service.update(coach, eventDraftId, { content: session('Late', 2) }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  it('leaves a draft unchanged when it cannot be published', async () => {
+    const { eventDraftId, updatedAt } = await draft('Intervals', 2);
+    createEvent.mockRejectedValueOnce(new Error('down'));
+    await service.publish(coach, {
+      athleteId: ATHLETE_ID,
+      eventDraftIds: [eventDraftId],
+    });
+    expect((await service.get(coach, eventDraftId)).updatedAt).toEqual(
+      updatedAt,
+    );
   });
 
   it('closes the drafts to a coach the athlete has left', async () => {

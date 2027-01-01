@@ -17,6 +17,7 @@ import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
+import { EventDraftService } from 'src/modules/core/services/event-draft.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
 import { EventService } from 'src/modules/core/services/event.service';
 import { MetricService } from 'src/modules/core/services/metric.service';
@@ -56,6 +57,7 @@ export type ToolDeps = {
   /** Server config, for the secrets destructive tools seal their tokens with */
   config: ConfigService<ApiEnvSchemaType, true>;
   plans: TrainingPlanLibraryService;
+  drafts: EventDraftService;
 };
 
 export type ToolRegistrar = (

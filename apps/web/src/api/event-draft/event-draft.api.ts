@@ -26,12 +26,16 @@ export class EventDraftAPI {
   static async update({
     eventDraftId,
     content,
+    updatedAt,
   }: {
     eventDraftId: number;
     content: EventDraftContent;
+    /** Of the version that was edited: another coach's change is not lost */
+    updatedAt: Date;
   }): Promise<EventDraft> {
     const res = await client.put(routes.eventDraft.one(eventDraftId), {
       content,
+      updatedAt,
     });
     return eventDraftSchema.parse(res.data);
   }

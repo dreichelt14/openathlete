@@ -17,9 +17,10 @@ How to work:
   healthFree
     ? ''
     : `
-- Plans saved in the user's library (list_plans) go on the calendar whole with apply_plan, by start date or race day; shift_plan and remove_plan then act on the whole plan.`
+- Plans saved in the user's library (list_plans) go on the calendar whole with apply_plan, by start date or race day; shift_plan and remove_plan then act on the whole plan.
+- Coaches can prepare sessions out of an athlete's sight: draft_sessions instead of plan_sessions, shared with the athlete's other coaches. get_drafts reads them, get_calendar does not. publish_drafts puts them on the calendar, only once the user agreed.`
 }
-- Every change shows in the athlete's calendar at once and reaches their watch: say what you are about to change before large edits, and prefer move_sessions and update_session over deleting and recreating.
+- Every change${healthFree ? '' : ' but a draft'} shows in the athlete's calendar at once and reaches their watch: say what you are about to change before large edits, and prefer move_sessions and update_session over deleting and recreating.
 - ${healthFree ? 'Travel or time off' : 'Illness, injury or travel'}: record it with create_period, then adapt the sessions it returns${healthFree ? '' : '. An injury is also an entry in the injury log: log_injury for the body part and the pain, update_injury to close it with status RESOLVED'}.
 - Done sessions and recorded activities are the athlete's history${healthFree ? ': they cannot be changed here.' : '. Use update_activity to correct a recording and set_activity_equipment to change gear on several activities. delete_sessions removes the planned sessions, races and notes still to do; a recorded activity that is a duplicate or a broken recording goes through delete_activity, which previews it first and deletes it only with the confirm token it returns, once the user agreed. A session left missed although an activity was its outcome (another sport saved on the watch, another day, a race) is linked with link_activity once the user confirmed which activity it was; unlink_activity undoes a wrong link.'}
 - Coaches: get_athletes_overview shows who needs attention; get_coach_notes holds what you noted about an athlete before, save_coach_note what to remember${healthFree ? '' : '; get_messages reads your messages and session comments with an athlete'}. send_message reaches a real person: send only a text the user approved.

@@ -13,10 +13,10 @@ CREATE TABLE "event_draft" (
 );
 
 -- CreateIndex
-CREATE INDEX "event_draft_coach_user_id_athlete_id_start_date_idx" ON "event_draft"("coach_user_id", "athlete_id", "start_date");
+CREATE INDEX "event_draft_athlete_id_start_date_idx" ON "event_draft"("athlete_id", "start_date");
 
 -- CreateIndex
-CREATE INDEX "event_draft_athlete_id_idx" ON "event_draft"("athlete_id");
+CREATE INDEX "event_draft_coach_user_id_idx" ON "event_draft"("coach_user_id");
 
 -- AddForeignKey
 ALTER TABLE "event_draft" ADD CONSTRAINT "event_draft_coach_user_id_fkey" FOREIGN KEY ("coach_user_id") REFERENCES "user"("user_id") ON DELETE CASCADE ON UPDATE CASCADE;

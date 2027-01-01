@@ -54,12 +54,15 @@ const DRAFT =
 /** A session the athlete does not see yet */
 export function DraftCard({
   draft,
+  mine,
   onEdit,
   onCopy,
   onPublish,
   onDelete,
 }: {
   draft: EventDraft;
+  /** Not one another coach of the athlete wrote */
+  mine: boolean;
   onEdit: () => void;
   onCopy: () => void;
   onPublish: () => void;
@@ -85,6 +88,16 @@ export function DraftCard({
           {m.draft_label()}
         </span>
         <CardContent item={draft.content} />
+        {!mine && (
+          <span
+            className="w-full truncate text-xs text-muted-foreground"
+            data-draft-author
+          >
+            {m.draft_by({
+              name: `${draft.author.firstName} ${draft.author.lastName}`,
+            })}
+          </span>
+        )}
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

@@ -1,7 +1,8 @@
 // ============================================================================
 // Event Drafts
 // ============================================================================
-// Sessions a coach prepares before the athlete sees them. Not a flag on
+// Sessions the coaches of an athlete prepare together before the athlete sees
+// them. Not a flag on
 // `event`: calendars, watch exports, reminders, feeds, emails and assistants
 // all read that table, and each would have to remember to leave drafts out.
 // ============================================================================
@@ -20,6 +21,7 @@ model EventDraft {
   publishingAt DateTime? @map("publishing_at")
 
   // relationships
+  /// Who drafted it; every coach of the athlete reads and changes it
   coach       User    @relation(fields: [coachUserId], references: [userId], onDelete: Cascade)
   coachUserId Int     @map("coach_user_id")
   athlete     Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
@@ -29,7 +31,7 @@ model EventDraft {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@index([coachUserId, athleteId, startDate])
-  @@index([athleteId])
+  @@index([athleteId, startDate])
+  @@index([coachUserId])
   @@map("event_draft")
 }

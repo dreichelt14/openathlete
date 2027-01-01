@@ -11,7 +11,7 @@ import { athleteMissingTargetsSchema } from './missing-targets.dto';
 export const EVENT_DRAFTS_PUBLISH_MAX = 200;
 
 /**
- * What a coach can prepare out of the athlete's sight: the same content as
+ * What the coaches can prepare out of the athlete's sight: the same content as
  * the session it becomes. Activities are done, not planned; questionnaires
  * are placed from their own library.
  */
@@ -31,6 +31,11 @@ export type SaveEventDraftDto = z.infer<typeof saveEventDraftDtoSchema>;
 
 export const updateEventDraftDtoSchema = z.object({
   content: eventDraftContentSchema,
+  /**
+   * The updatedAt of the version that was edited: refused (409) when another
+   * coach has changed the draft since. Omitted, the last one to save wins.
+   */
+  updatedAt: z.coerce.date().optional(),
 });
 export type UpdateEventDraftDto = z.infer<typeof updateEventDraftDtoSchema>;
 
@@ -38,6 +43,12 @@ export const eventDraftSchema = z.object({
   eventDraftId: z.number(),
   athleteId: z.number(),
   content: eventDraftContentSchema,
+  /** Who drafted it: the coaches of an athlete share their drafts */
+  author: z.object({
+    userId: z.number(),
+    firstName: z.string(),
+    lastName: z.string(),
+  }),
   updatedAt: z.coerce.date(),
 });
 export type EventDraft = z.infer<typeof eventDraftSchema>;

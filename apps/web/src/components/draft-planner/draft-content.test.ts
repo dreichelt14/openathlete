@@ -70,6 +70,7 @@ describe('draftsByDay', () => {
     const draft = (eventDraftId: number, startDate: Date): EventDraft => ({
       eventDraftId,
       athleteId: 1,
+      author: { userId: 1, firstName: 'Ann', lastName: 'Lee' },
       content: note(startDate),
       updatedAt: new Date(),
     });

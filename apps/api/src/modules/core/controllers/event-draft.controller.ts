@@ -48,9 +48,9 @@ export class EventDraftController {
 
   @Get()
   @ApiOperation({
-    summary: "List the coach's drafts for an athlete",
+    summary: 'List the drafts for an athlete',
     description:
-      'Sessions only their author sees, never the athlete, until published. The earliest first.',
+      'Sessions the coaches of the athlete share, whoever drafted them. The athlete never sees them until published. The earliest first.',
   })
   @ApiQuery({ name: 'athleteId', type: Number })
   @ApiResponse({ status: 200, description: 'The drafts' })
@@ -106,11 +106,22 @@ export class EventDraftController {
   }
 
   @Put(':eventDraftId')
-  @ApiOperation({ summary: "Replace a draft's content, its day included" })
+  @ApiOperation({
+    summary: "Replace a draft's content, its day included",
+    description:
+      'With the updatedAt of the edited version, refused when another coach has changed the draft since.',
+  })
   @ApiParam({ name: 'eventDraftId', type: Number })
   @ApiResponse({ status: 200, description: 'The draft' })
   @ApiResponse({ status: 400, description: 'Invalid content' })
-  @ApiResponse({ status: 404, description: 'No such draft of the user' })
+  @ApiResponse({
+    status: 404,
+    description: 'No such draft for an athlete the user coaches',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Changed by another coach, or being published',
+  })
   update(
     @JwtUser() user: AuthUser,
     @Param('eventDraftId', ParseIntPipe) eventDraftId: number,
@@ -125,7 +136,14 @@ export class EventDraftController {
   @ApiOperation({ summary: 'Delete a draft' })
   @ApiParam({ name: 'eventDraftId', type: Number })
   @ApiResponse({ status: 204, description: 'Deleted' })
-  @ApiResponse({ status: 404, description: 'No such draft of the user' })
+  @ApiResponse({
+    status: 404,
+    description: 'No such draft for an athlete the user coaches',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Changed by another coach, or being published',
+  })
   delete(
     @JwtUser() user: AuthUser,
     @Param('eventDraftId', ParseIntPipe) eventDraftId: number,

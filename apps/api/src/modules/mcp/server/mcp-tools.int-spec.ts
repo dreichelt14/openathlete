@@ -32,6 +32,7 @@ import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
+import { EventDraftService } from 'src/modules/core/services/event-draft.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
 import { EventService } from 'src/modules/core/services/event.service';
 import { MetricService } from 'src/modules/core/services/metric.service';
@@ -166,6 +167,7 @@ describe('MCP tools (PostgreSQL)', () => {
         JWT_SECRET_KEY: 'in...32ch',
       }) as unknown as ConfigService<ApiEnvSchemaType, true>,
       new TrainingPlanLibraryService(prisma, abilities, events),
+      new EventDraftService(prisma, events),
     );
   });
 
@@ -270,6 +272,10 @@ describe('MCP tools (PostgreSQL)', () => {
           'apply_plan',
           'shift_plan',
           'remove_plan',
+          'draft_sessions',
+          'update_draft',
+          'delete_drafts',
+          'publish_drafts',
         ].includes(tool.name),
       );
       // ChatGPT's app review requires every tool to say whether it destroys data
@@ -1570,6 +1576,175 @@ describe('MCP tools (PostgreSQL)', () => {
         }),
       ),
     ).toContain('No access');
+  });
+
+  describe('drafts', () => {
+    const coachOf = (userId: number) =>
+      ({
+        userId,
+        email: 'coach@example.com',
+        coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+      }) as AuthUser;
+    const coach = coachOf(COACH_USER_ID);
+    /** Another coach of the same athlete */
+    const colleague = coachOf(STRANGER_USER_ID);
+    /** Coached, and coaches nobody */
+    const coached = { ...athlete, coachAthletes: [] } as AuthUser;
+    type Draft = Record<string, unknown> & { draftId: number };
+    type Drafts = { count: number; drafts: Draft[] };
+    const sessions = [
+      {
+        name: 'Threshold',
+        sport: 'RUNNING',
+        date: '2030-05-07',
+        time: '18:00',
+        rpe: 7,
+        workoutSteps: [
+          { kind: 'warmup', durationSeconds: 900 },
+          {
+            kind: 'repeat',
+            times: 3,
+            steps: [
+              { kind: 'work', durationSeconds: 600 },
+              { kind: 'recovery', durationSeconds: 120 },
+            ],
+          },
+        ],
+      },
+      { type: 'note', name: 'Rest', date: '2030-05-08' },
+    ];
+    beforeEach(() => prisma.eventDraft.deleteMany());
+
+    it("are shared by an athlete's coaches, out of the athlete's sight until published", async () => {
+      const mine = await connect(coach);
+      const drafted = data<Drafts>(
+        await mine.call('draft_sessions', { sessions }),
+      );
+      expect(drafted.drafts).toEqual([
+        expect.objectContaining({
+          type: 'training',
+          name: 'Threshold',
+          date: '2030-05-07',
+          start: '2030-05-07T18:00+02:00',
+          plannedMinutes: 51,
+          plannedRpe: 7,
+          workout: expect.stringContaining('3×(work 10min'),
+        }),
+        expect.objectContaining({ type: 'note', name: 'Rest' }),
+      ]);
+      const days = { from: '2030-05-06', to: '2030-05-12' };
+      const calendarOf = async (user: AuthUser, athleteId?: number) =>
+        data<{ items: { name: string }[] }>(
+          await (
+            await connect(user)
+          ).call('get_calendar', { ...days, athleteId }),
+        ).items.map((item) => item.name);
+      expect(await calendarOf(coached)).toEqual([]);
+      expect(await calendarOf(coach, DELETED_ATHLETE_ID)).toEqual([]);
+
+      // The other coach reads the draft, changes it and publishes it
+      const theirs = await connect(colleague);
+      const read = data<Drafts>(
+        await theirs.call('get_drafts', { ...days, includeWorkoutSteps: true }),
+      );
+      expect(read.drafts.map(({ name }) => name)).toEqual([
+        'Threshold',
+        'Rest',
+      ]);
+      const [{ draftId, workoutSteps, author }, rest] = read.drafts;
+      expect(workoutSteps).toHaveLength(2);
+      const changed = data<Drafts>(
+        await theirs.call('update_draft', {
+          draftId,
+          date: '2030-05-09',
+          workoutSteps: [{ kind: 'work', durationSeconds: 2400 }],
+        }),
+      );
+      // The hour, the effort and the author stay; the duration follows
+      expect(changed.drafts[0]).toMatchObject({
+        name: 'Threshold',
+        start: '2030-05-09T18:00+02:00',
+        plannedMinutes: 40,
+        plannedRpe: 7,
+        author,
+      });
+
+      const published = data<{ published: number; eventIds: number[] }>(
+        await theirs.call('publish_drafts', { draftIds: [draftId] }),
+      );
+      expect(published.published).toBe(1);
+      expect(await calendarOf(coached)).toEqual(['Threshold']);
+      const left = data<Drafts>(await mine.call('get_drafts', {}));
+      expect(left.drafts.map((draft) => draft.draftId)).toEqual([rest.draftId]);
+
+      data(await mine.call('delete_drafts', { draftIds: [rest.draftId] }));
+      expect(await prisma.eventDraft.count()).toBe(0);
+    });
+
+    it('saves none when one is wrong, and publishes none when one is unknown', async () => {
+      const { call } = await connect(coach);
+      const problem = errorOf(
+        await call('draft_sessions', {
+          sessions: [sessions[0], { name: 'No sport', date: '2030-05-08' }],
+        }),
+      );
+      expect(problem).toMatch(/sessions\[1\]: sport is required/);
+      expect(await prisma.eventDraft.count()).toBe(0);
+
+      const { drafts } = data<Drafts>(
+        await call('draft_sessions', { sessions }),
+      );
+      const unknown = { draftIds: [drafts[0].draftId, 999_999] };
+      errorOf(await call('publish_drafts', unknown));
+      errorOf(await call('delete_drafts', unknown));
+      expect(await prisma.eventDraft.count()).toBe(2);
+      expect(
+        errorOf(
+          await call('update_draft', {
+            draftId: drafts[1].draftId,
+            workoutSteps: [{ kind: 'work', durationSeconds: 600 }],
+          }),
+        ),
+      ).toMatch(/only a training has a workout/);
+    });
+
+    it("are for coached athletes only, never the coach's own calendar", async () => {
+      const both = await connect(athlete);
+      expect(
+        errorOf(
+          await both.call('draft_sessions', {
+            athleteId: DELETED_ATHLETE_ID,
+            sessions,
+          }),
+        ),
+      ).toMatch(/an athlete you coach/);
+
+      const { drafts } = data<Drafts>(
+        await (await connect(coach)).call('draft_sessions', { sessions }),
+      );
+      // The athlete's own agent reaches them no more by id
+      errorOf(
+        await both.call('update_draft', {
+          draftId: drafts[0].draftId,
+          name: 'Easier',
+        }),
+      );
+      errorOf(
+        await both.call('delete_drafts', { draftIds: [drafts[0].draftId] }),
+      );
+      expect(await prisma.eventDraft.count()).toBe(2);
+    });
+
+    it('are offered to coaches only, by access, and not in ChatGPT', async () => {
+      const draftTools = async (...args: Parameters<typeof connect>) =>
+        (await (await connect(...args)).client.listTools()).tools
+          .map((tool) => tool.name)
+          .filter((name) => name.includes('draft'));
+      expect(await draftTools(coach)).toHaveLength(5);
+      expect(await draftTools(coach, ['read'])).toEqual(['get_drafts']);
+      expect(await draftTools(coached)).toEqual([]);
+      expect(await draftTools(coach, ['read', 'write'], 'chatgpt')).toEqual([]);
+    });
   });
 
   it("copies a coach's sessions to their athletes, saying what each lacks", async () => {

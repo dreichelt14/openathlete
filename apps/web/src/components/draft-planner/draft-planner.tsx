@@ -6,6 +6,7 @@ import {
   usePublishEventDraftsMutation,
   useUpdateEventDraftMutation,
 } from '@/api/event-draft';
+import { useGetMeQuery } from '@/api/user';
 import { CalendarContext } from '@/components/calendar/contexts/calendar-context';
 import { CalendarContextType } from '@/components/calendar/types/calendar-context';
 import { undoable } from '@/components/calendar/utils/undo';
@@ -37,6 +38,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
+import { isAxiosError } from 'axios';
 import { addWeeks, endOfDay, isToday, startOfWeek } from 'date-fns';
 import {
   Activity,
@@ -80,6 +82,8 @@ type Editing = {
   type: DialogEventType;
   content?: EventDraftContent;
   eventDraftId?: number;
+  /** Of the version the form opened on */
+  updatedAt?: Date;
 };
 
 function DraftDay({
@@ -202,7 +206,12 @@ export function DraftPlanner({
     };
   }, [monday]);
 
-  const { data: drafts = NO_DRAFTS, isError } = useEventDraftsQuery(athleteId);
+  const {
+    data: drafts = NO_DRAFTS,
+    isError,
+    refetch,
+  } = useEventDraftsQuery(athleteId);
+  const { data: me } = useGetMeQuery();
   const { data: events = NO_EVENTS } = useGetMyEventsQuery(
     true,
     athleteId,
@@ -236,24 +245,46 @@ export function DraftPlanner({
     null,
   );
 
-  const failed = () => toast.error(m.draft_save_failed());
+  const failed = (error?: unknown) => {
+    const status = isAxiosError(error) ? error.response?.status : undefined;
+    if (status === 409) toast.error(m.draft_conflict());
+    else if (status === 404) toast.error(m.draft_gone());
+    else toast.error(m.draft_save_failed());
+    return status;
+  };
   const create = (content: EventDraftContent) =>
     createMutation.mutateAsync({ athleteId, content });
 
   const save = async (content: EventDraftContent) => {
     try {
-      if (editing?.eventDraftId) {
+      if (editing?.eventDraftId && editing.updatedAt) {
         await updateMutation.mutateAsync({
           eventDraftId: editing.eventDraftId,
           content,
+          updatedAt: editing.updatedAt,
         });
       } else {
         await create(content);
       }
       toast.success(m.draft_saved());
       setEditing(null);
-    } catch {
-      failed();
+    } catch (error) {
+      const status = failed(error);
+      if (status !== 404 && status !== 409) return;
+      // The form stays open with what was typed. Saved again, it replaces the
+      // other coach's version, or is a new draft if theirs is gone
+      const { data } = await refetch();
+      const latest = data?.find(
+        ({ eventDraftId }) => eventDraftId === editing?.eventDraftId,
+      );
+      setEditing(
+        (current) =>
+          current && {
+            ...current,
+            eventDraftId: latest?.eventDraftId,
+            updatedAt: latest?.updatedAt,
+          },
+      );
     }
   };
 
@@ -263,8 +294,9 @@ export function DraftPlanner({
       undoable(m.calendar_items_deleted({ count: 1 }), () =>
         create(draft.content),
       );
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
+      void refetch();
     }
   };
 
@@ -291,6 +323,7 @@ export function DraftPlanner({
         await updateMutation.mutateAsync({
           eventDraftId: draft.eventDraftId,
           content: onDay(draft.content, day),
+          updatedAt: draft.updatedAt,
         });
       } else if (event && dayKey(event.startDate) !== day) {
         // The calendar only has a summary: the workout comes with the event
@@ -298,8 +331,8 @@ export function DraftPlanner({
         if (!content) return failed();
         await create(onDay(content, day));
       }
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   };
 
@@ -439,12 +472,14 @@ export function DraftPlanner({
                       <DraftCard
                         key={draft.eventDraftId}
                         draft={draft}
+                        mine={draft.author.userId === me?.userId}
                         onEdit={() =>
                           setEditing({
                             date: draft.content.startDate,
                             type: draft.content.type,
                             content: draft.content,
                             eventDraftId: draft.eventDraftId,
+                            updatedAt: draft.updatedAt,
                           })
                         }
                         onCopy={() => void create(draft.content).catch(failed)}

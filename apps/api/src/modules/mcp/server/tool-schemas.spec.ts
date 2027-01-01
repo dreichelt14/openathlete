@@ -15,6 +15,10 @@ import {
 } from './tools/coach.tools';
 import type { ToolDeps } from './tools/deps';
 import {
+  registerDraftReadTools,
+  registerDraftWriteTools,
+} from './tools/draft.tools';
+import {
   registerEquipmentTools,
   registerEquipmentWriteTools,
 } from './tools/equipment.tools';
@@ -36,6 +40,8 @@ async function listTools(healthFree = false) {
           registerActivityWriteTools,
           registerEquipmentTools,
           registerEquipmentWriteTools,
+          registerDraftReadTools,
+          registerDraftWriteTools,
         ]),
     registerAthleteTools,
     registerAthleteWriteTools,
@@ -79,7 +85,7 @@ describe('MCP tool definitions', () => {
   it('point a health-free client at no tool it lacks', async () => {
     const tools = await listTools(true);
     expect(JSON.stringify(tools)).not.toMatch(
-      /get_messages|get_questionnaire_answers|delete_activity|update_activity|set_activity_equipment|list_equipment|create_equipment|update_equipment|link_activity/,
+      /get_messages|get_questionnaire_answers|delete_activity|update_activity|set_activity_equipment|list_equipment|_draft|create_equipment|update_equipment|link_activity/,
     );
   });
 

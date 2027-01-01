@@ -259,6 +259,7 @@ import { YearReviewService } from './services/year-review.service';
     StatisticsService,
     EventBulkService,
     EventBatchService,
+    EventDraftService,
     EventSeriesService,
     MetricService,
     SleepNightService,

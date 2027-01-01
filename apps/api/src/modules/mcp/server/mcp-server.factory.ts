@@ -13,6 +13,7 @@ import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
+import { EventDraftService } from 'src/modules/core/services/event-draft.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
 import { EventService } from 'src/modules/core/services/event.service';
 import { MetricService } from 'src/modules/core/services/metric.service';
@@ -39,6 +40,10 @@ import {
   registerCoachWriteTools,
 } from './tools/coach.tools';
 import { ToolDeps } from './tools/deps';
+import {
+  registerDraftReadTools,
+  registerDraftWriteTools,
+} from './tools/draft.tools';
 import {
   registerEquipmentTools,
   registerEquipmentWriteTools,
@@ -83,6 +88,7 @@ export class McpServerFactory {
     equipment: EquipmentService,
     config: ConfigService<ApiEnvSchemaType, true>,
     plans: TrainingPlanLibraryService,
+    drafts: EventDraftService,
   ) {
     this.deps = {
       prisma,
@@ -106,6 +112,7 @@ export class McpServerFactory {
       equipment,
       config,
       plans,
+      drafts,
     };
   }
 
@@ -123,6 +130,9 @@ export class McpServerFactory {
         capabilities: { tools: {}, prompts: {} },
       },
     );
+    // Drafts are a coach's: an athlete's agent is not even told of them. Not in
+    // the ChatGPT profile, whose tools stay as reviewed by OpenAI
+    const drafts = !ctx.healthFree && Boolean(ctx.user.coachAthletes?.length);
     if (ctx.can('read')) {
       registerAthleteTools(server, ctx, this.deps);
       registerCalendarReadTools(server, ctx, this.deps);
@@ -137,6 +147,7 @@ export class McpServerFactory {
       registerCoachTools(server, ctx, this.deps);
       // Not in the ChatGPT profile, whose tools stay as reviewed by OpenAI
       if (!ctx.healthFree) registerPlanReadTools(server, ctx, this.deps);
+      if (drafts) registerDraftReadTools(server, ctx, this.deps);
     }
     if (ctx.can('write')) {
       // Changing or deleting recorded activities stays out of the health-free
@@ -151,6 +162,7 @@ export class McpServerFactory {
       if (!ctx.healthFree) registerEquipmentWriteTools(server, ctx, this.deps);
       registerCoachWriteTools(server, ctx, this.deps);
       if (!ctx.healthFree) registerPlanWriteTools(server, ctx, this.deps);
+      if (drafts) registerDraftWriteTools(server, ctx, this.deps);
     }
     registerPrompts(server, ctx.can('write'), ctx.healthFree);
     return server;
