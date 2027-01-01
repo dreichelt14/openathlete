@@ -1,3 +1,8 @@
+import {
+  cycleBackground,
+  cycleKindIcon,
+  cycleKindLabel,
+} from '@/components/calendar/utils/cycle-kind';
 import { DialogEventType } from '@/components/create-event-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +18,7 @@ import { cn } from '@/utils/shadcn';
 import { useDroppable } from '@dnd-kit/core';
 import { Activity, Award, FileText, Plus, StickyNote } from 'lucide-react';
 
-import { EVENT_TYPE, Event } from '@openathlete/shared';
+import { CYCLE_KIND, Cycle, EVENT_TYPE, Event } from '@openathlete/shared';
 
 import { BoardCell, dayKey } from './board';
 import { BoardAction } from './board-dialogs';
@@ -24,11 +29,14 @@ export function BoardDay({
   athlete,
   day,
   events,
+  periods,
   onAction,
 }: {
   athlete: { athleteId: number; name: string };
   day: Date;
   events: Event[];
+  /** Why the athlete cannot train that day, if so */
+  periods: Cycle[];
   onAction: (action: BoardAction) => void;
 }) {
   const { athleteId } = athlete;
@@ -45,10 +53,31 @@ export function BoardDay({
       ref={setNodeRef}
       className={cn(
         'group/cell flex min-w-0 flex-col gap-1 border-l p-1.5',
-        isOver && 'bg-primary/10 ring-2 ring-primary ring-inset',
+        periods.length > 0 && 'bg-muted/60',
+        isOver &&
+          (periods.length > 0
+            ? 'bg-amber-500/15 ring-2 ring-amber-500 ring-inset'
+            : 'bg-primary/10 ring-2 ring-primary ring-inset'),
       )}
       data-board-cell={`${athleteId}/${cell.day}`}
     >
+      {periods.map((period) => {
+        const kind = period.kind as CYCLE_KIND;
+        const KindIcon = cycleKindIcon[kind];
+        return (
+          <div
+            key={period.cycleId}
+            className="flex h-5 items-center gap-1 rounded-md px-1.5 text-xs font-semibold text-white"
+            style={{ background: cycleBackground(period) }}
+            title={`${cycleKindLabel[kind]()}: ${period.name}`}
+            data-board-unavailable={kind}
+          >
+            <KindIcon aria-hidden className="size-3 shrink-0" />
+            <span className="sr-only">{cycleKindLabel[kind]()}:</span>
+            <span className="truncate">{period.name}</span>
+          </div>
+        );
+      })}
       {events.map((event) => (
         <BoardSession
           key={event.eventId}

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+}));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_t, key) => () => String(key) }),
@@ -33,6 +37,18 @@ describe('undo', () => {
     await vi.waitFor(() => expect(first).toHaveBeenCalledTimes(1));
     expect(second).toHaveBeenCalledTimes(1);
     expect(undoLast()).toBe(false);
+  });
+
+  it('puts a warning in the toast that has the Undo', async () => {
+    const undo = vi.fn();
+    undoable('copied', undo, 'Ill that day');
+
+    expect(toast.success).not.toHaveBeenCalled();
+    const [message, options] = toast.warning.mock.calls[0];
+    expect(message).toBe('copied');
+    expect(options.description).toBe('Ill that day');
+    options.action.onClick();
+    await vi.waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
   });
 
   it('undoes from the toast, and leaves the others for the keyboard', async () => {

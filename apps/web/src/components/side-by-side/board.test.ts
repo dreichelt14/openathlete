@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { EVENT_TYPE, Event } from '@openathlete/shared';
+import { CYCLE_KIND, Cycle, EVENT_TYPE, Event } from '@openathlete/shared';
 
-import { boardWeeks, dayKey, dropOf, eventsByDay, pickPair } from './board';
+import {
+  boardWeeks,
+  dayKey,
+  dropOf,
+  eventsByDay,
+  pickPair,
+  unavailableOn,
+} from './board';
 
 const event = (over: Partial<Record<string, unknown>> = {}) =>
   ({
@@ -14,6 +21,29 @@ const event = (over: Partial<Record<string, unknown>> = {}) =>
     endDate: new Date(2026, 9, 24, 19, 0),
     ...over,
   }) as unknown as Event;
+
+describe('unavailableOn', () => {
+  const cycle = (kind: CYCLE_KIND, endDate: Date) =>
+    ({ kind, startDate: new Date(2026, 9, 20), endDate }) as unknown as Cycle;
+
+  it('covers the first and the last day, whatever the hour it ends at', () => {
+    for (const end of [
+      new Date(2026, 9, 22),
+      new Date(2026, 9, 22, 23, 59, 59),
+    ]) {
+      const cycles = [cycle(CYCLE_KIND.ILLNESS, end)];
+      const on = (day: string) => unavailableOn(cycles, day).length;
+      expect(
+        ['2026-10-19', '2026-10-20', '2026-10-22', '2026-10-23'].map(on),
+      ).toEqual([0, 1, 1, 0]);
+    }
+  });
+
+  it('leaves training blocks out', () => {
+    const block = cycle(CYCLE_KIND.TRAINING, new Date(2026, 9, 30));
+    expect(unavailableOn([block], '2026-10-21')).toEqual([]);
+  });
+});
 
 describe('boardWeeks', () => {
   it('keeps local days across the change to winter time', () => {

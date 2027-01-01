@@ -1,4 +1,5 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import { useGetMyCyclesQuery } from '@/api/cycle';
 import { useGetMyEventsQuery } from '@/api/event';
 import {
   formatCompactDuration,
@@ -41,7 +42,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { Event } from '@openathlete/shared';
+import { Cycle, Event } from '@openathlete/shared';
 
 import {
   BOARD_WEEKS,
@@ -49,6 +50,7 @@ import {
   dayKey,
   eventsByDay,
   pickPair,
+  unavailableOn,
 } from './board';
 import { BoardDay } from './board-day';
 import { BoardAction, BoardDialogs } from './board-dialogs';
@@ -56,6 +58,7 @@ import { BoardSessionGhost } from './board-session';
 import { useBoardDrop } from './use-board-drop';
 
 const NO_EVENTS: Event[] = [];
+const NO_CYCLES: Cycle[] = [];
 const WEEK = { weekStartsOn: 1 } as const;
 const COLUMNS =
   'grid grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)] md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]';
@@ -106,6 +109,12 @@ export function SideBySideView() {
     calendarSummary: true,
     enabled: right !== undefined,
   });
+  const leftCyclesQuery = useGetMyCyclesQuery(undefined, left, {
+    enabled: left !== undefined,
+  });
+  const rightCyclesQuery = useGetMyCyclesQuery(undefined, right, {
+    enabled: right !== undefined,
+  });
   // The calendar refetches on arrival too: events change from other pages
   const { refetch: refetchLeft } = leftQuery;
   const { refetch: refetchRight } = rightQuery;
@@ -116,8 +125,20 @@ export function SideBySideView() {
     if (right !== undefined) void refetchRight();
   }, [right, from, to, refetchRight]);
 
+  // Periods too: the athlete may have fallen ill since
+  const { refetch: refetchLeftCycles } = leftCyclesQuery;
+  const { refetch: refetchRightCycles } = rightCyclesQuery;
+  useEffect(() => {
+    if (left !== undefined) void refetchLeftCycles();
+  }, [left, refetchLeftCycles]);
+  useEffect(() => {
+    if (right !== undefined) void refetchRightCycles();
+  }, [right, refetchRightCycles]);
+
   const leftEvents = leftQuery.data ?? NO_EVENTS;
   const rightEvents = rightQuery.data ?? NO_EVENTS;
+  const leftCycles = leftCyclesQuery.data ?? NO_CYCLES;
+  const rightCycles = rightCyclesQuery.data ?? NO_CYCLES;
   const leftDays = useMemo(() => eventsByDay(leftEvents), [leftEvents]);
   const rightDays = useMemo(() => eventsByDay(rightEvents), [rightEvents]);
   const nameOf = (id?: number) =>
@@ -125,7 +146,9 @@ export function SideBySideView() {
 
   const [dragged, setDragged] = useState<Event | null>(null);
   const [action, setAction] = useState<BoardAction | null>(null);
-  const drop = useBoardDrop(athletes);
+  const drop = useBoardDrop(athletes, (athleteId) =>
+    athleteId === left ? leftCycles : rightCycles,
+  );
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     // A short press: a finger must still be able to scroll the page
@@ -166,6 +189,7 @@ export function SideBySideView() {
       label: m.side_by_side_first(),
       events: leftEvents,
       days: leftDays,
+      cycles: leftCycles,
     },
     {
       athlete: { athleteId: right, name: nameOf(right) },
@@ -174,6 +198,7 @@ export function SideBySideView() {
       label: m.side_by_side_second(),
       events: rightEvents,
       days: rightDays,
+      cycles: rightCycles,
     },
   ];
 
@@ -356,12 +381,13 @@ export function SideBySideView() {
                       })}
                     </span>
                   </div>
-                  {columns.map(({ param, athlete, days: byDay }) => (
+                  {columns.map(({ param, athlete, days: byDay, cycles }) => (
                     <BoardDay
                       key={param}
                       athlete={athlete}
                       day={day}
                       events={byDay.get(dayKey(day)) ?? NO_EVENTS}
+                      periods={unavailableOn(cycles, dayKey(day))}
                       onAction={setAction}
                     />
                   ))}

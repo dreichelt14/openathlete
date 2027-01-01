@@ -3559,6 +3559,7 @@
   "side_by_side_planned": "{duration} gepland",
   "side_by_side_add": "Plannen voor {athlete}: {date}",
   "side_by_side_copied": "\"{session}\" gekopieerd voor {athlete}",
+  "side_by_side_unavailable": "Geen training op die dag voor {athlete}: {period}",
   "side_by_side_need_two": "Je hebt minstens twee atleten nodig om naast elkaar te plannen.",
   "staff_report_week": "Week van {from} tot {to}",
   "staff_report_as_of": "Stand op {date}",

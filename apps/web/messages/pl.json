@@ -3559,6 +3559,7 @@
   "side_by_side_planned": "Zaplanowano: {duration}",
   "side_by_side_add": "Zaplanuj dla: {athlete}, {date}",
   "side_by_side_copied": "Skopiowano „{session}” dla: {athlete}",
+  "side_by_side_unavailable": "Tego dnia bez treningu dla: {athlete} ({period})",
   "side_by_side_need_two": "Potrzebujesz co najmniej dwóch zawodników, aby planować obok siebie.",
   "staff_report_week": "Tydzień od {from} do {to}",
   "staff_report_as_of": "Stan na {date}",

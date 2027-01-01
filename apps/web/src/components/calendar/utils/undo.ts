@@ -5,6 +5,8 @@ type UndoEntry = { id: number; undo: () => Promise<unknown> | unknown };
 
 /** Most recent changes Ctrl/Cmd+Z can undo, newest last */
 const MAX_ENTRIES = 20;
+/** A warning is read and weighed before the Undo is clicked */
+const WARNING_DURATION_MS = 10_000;
 const stack: UndoEntry[] = [];
 let nextId = 1;
 
@@ -23,16 +25,21 @@ async function run(entry: UndoEntry) {
 /**
  * Reports a change that can be undone: a toast with Undo, and an entry for
  * Ctrl/Cmd+Z. Lives outside React so it survives the component (a dialog,
- * a menu) that made the change.
+ * a menu) that made the change. A warning goes in the same toast: a second one
+ * would hide the Undo.
  */
 export function undoable(
   message: string,
   undo: () => Promise<unknown> | unknown,
+  warning?: string,
 ) {
   const entry = { id: nextId++, undo };
   stack.push(entry);
   if (stack.length > MAX_ENTRIES) stack.shift();
-  toast.success(message, {
+  const show = warning ? toast.warning : toast.success;
+  show(message, {
+    description: warning,
+    duration: warning ? WARNING_DURATION_MS : undefined,
     action: { label: m.calendar_link_undo(), onClick: () => void run(entry) },
   });
 }

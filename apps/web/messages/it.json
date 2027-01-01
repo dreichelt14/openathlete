@@ -3640,6 +3640,7 @@
   "side_by_side_planned": "{duration} pianificate",
   "side_by_side_add": "Pianifica per {athlete}: {date}",
   "side_by_side_copied": "“{session}” copiata per {athlete}",
+  "side_by_side_unavailable": "Nessun allenamento quel giorno per {athlete}: {period}",
   "side_by_side_need_two": "Ti servono almeno due atleti per pianificare affiancati.",
   "staff_report_week": "Settimana dal {from} al {to}",
   "staff_report_as_of": "Stato al {date}",

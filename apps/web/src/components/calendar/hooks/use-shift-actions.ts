@@ -31,11 +31,17 @@ export function useShiftActions() {
 
   // mutateAsync, not mutate: the toast and its Undo must survive a caller
   // that unmounts before the request ends (a dialog closing on submit)
-  const move = async (eventIds: Event['eventId'][], offsetDays: number) => {
+  const move = async (
+    eventIds: Event['eventId'][],
+    offsetDays: number,
+    warning?: string,
+  ) => {
     try {
       const moved = await moveMutation.mutateAsync({ eventIds, offsetDays });
-      undoable(m.calendar_week_moved({ count: moved.length }), () =>
-        moveMutation.mutateAsync({ eventIds, offsetDays: -offsetDays }),
+      undoable(
+        m.calendar_week_moved({ count: moved.length }),
+        () => moveMutation.mutateAsync({ eventIds, offsetDays: -offsetDays }),
+        warning,
       );
     } catch (error) {
       failed(error);

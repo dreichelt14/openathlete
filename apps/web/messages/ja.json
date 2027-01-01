@@ -3537,6 +3537,7 @@
   "side_by_side_planned": "計画 {duration}",
   "side_by_side_add": "{athlete}の計画を追加：{date}",
   "side_by_side_copied": "「{session}」を{athlete}にコピーしました",
+  "side_by_side_unavailable": "この日、{athlete}はトレーニングできません：{period}",
   "side_by_side_need_two": "並べて計画するには、2人以上のアスリートが必要です。",
   "staff_report_week": "{from}〜{to}の週",
   "staff_report_as_of": "{date}時点の状態",

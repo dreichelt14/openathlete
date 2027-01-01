@@ -3618,6 +3618,7 @@
   "side_by_side_planned": "已计划 {duration}",
   "side_by_side_add": "为 {athlete} 计划：{date}",
   "side_by_side_copied": "已将“{session}”复制给 {athlete}",
+  "side_by_side_unavailable": "{athlete} 当天无法训练：{period}",
   "side_by_side_need_two": "至少需要两位运动员才能并排计划。",
   "staff_report_week": "{from} 至 {to} 这一周",
   "staff_report_as_of": "{date} 的状态",

@@ -7,12 +7,18 @@ import { DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { Event } from '@openathlete/shared';
+import { Cycle, EVENT_TYPE, Event } from '@openathlete/shared';
 
-import { BoardCell, dropOf } from './board';
+import { BoardCell, dropOf, unavailableOn } from './board';
 
-/** Moves or copies the dropped session, with an Undo in the toast */
-export function useBoardDrop(athletes: { athleteId: number; name: string }[]) {
+/**
+ * Moves or copies the dropped session, with an Undo in the toast. On a day the
+ * athlete cannot train it warns but does not refuse: it may be deliberate.
+ */
+export function useBoardDrop(
+  athletes: { athleteId: number; name: string }[],
+  cyclesOf: (athleteId: number) => Cycle[],
+) {
   const queryClient = useQueryClient();
   const { move } = useShiftActions();
   const planMutation = usePlanForAthletesMutation();
@@ -23,8 +29,23 @@ export function useBoardDrop(athletes: { athleteId: number; name: string }[]) {
     const drop = event && cell && dropOf(event, cell);
     if (!drop) return;
 
+    const athlete =
+      athletes.find(({ athleteId }) => athleteId === cell.athleteId)?.name ??
+      '';
+    // A note is not a session: it may well be about the trip or the injury
+    const periods =
+      event.type === EVENT_TYPE.NOTE
+        ? []
+        : unavailableOn(cyclesOf(cell.athleteId), cell.day);
+    const warning = periods.length
+      ? m.side_by_side_unavailable({
+          athlete,
+          period: periods.map(({ name }) => name).join(', '),
+        })
+      : undefined;
+
     if (drop.kind === 'move') {
-      await move([event.eventId], drop.offsetDays);
+      await move([event.eventId], drop.offsetDays, warning);
       return;
     }
     try {
@@ -34,16 +55,13 @@ export function useBoardDrop(athletes: { athleteId: number; name: string }[]) {
         date: drop.date,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      const target = athletes.find((a) => a.athleteId === drop.athleteId);
       undoable(
-        m.side_by_side_copied({
-          session: event.name,
-          athlete: target?.name ?? '',
-        }),
+        m.side_by_side_copied({ session: event.name, athlete }),
         async () => {
           await EventAPI.undoBatch(batchId);
           await queryClient.invalidateQueries();
         },
+        warning,
       );
     } catch (error) {
       if (!toastMissingTargets(error))

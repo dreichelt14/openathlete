@@ -1,6 +1,7 @@
+import { isUnavailableKind } from '@/components/calendar/utils/cycle-kind';
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 
-import { EVENT_TYPE, Event } from '@openathlete/shared';
+import { Cycle, EVENT_TYPE, Event } from '@openathlete/shared';
 
 /** The weeks the board can show at once */
 export const BOARD_WEEKS = [1, 2, 4] as const;
@@ -39,6 +40,18 @@ export function eventsByDay(events: Event[]): Map<string, Event[]> {
   }
   return days;
 }
+
+/**
+ * The periods without training (travel, illness, injury) that cover a day.
+ * Their last day counts, whatever the hour the period ends at.
+ */
+export const unavailableOn = (cycles: Cycle[], day: string): Cycle[] =>
+  cycles.filter(
+    ({ kind, startDate, endDate }) =>
+      isUnavailableKind(kind) &&
+      dayKey(startDate) <= day &&
+      day <= dayKey(endDate),
+  );
 
 /** A day of one of the two athletes: where a session can be dropped */
 export interface BoardCell {

@@ -31,6 +31,18 @@ type CreateEventContext = {
   tempId: number;
 };
 
+/**
+ * The cached calendars an athlete's event belongs to. Two athletes can be on
+ * screen at once, so the calendars asked for another athlete are left out.
+ */
+const eventsOfAthlete = (athleteId: number | null | undefined) => ({
+  queryKey: [eventKeys.getMyEvents],
+  predicate: ({ queryKey }: { queryKey: QueryKey }) => {
+    const shown = queryKey[2];
+    return shown == null || athleteId == null || shown === athleteId;
+  },
+});
+
 export const useCreateEventMutation = (
   opt?: MutationOptions<
     Awaited<ReturnType<typeof EventAPI.createEvent>>,
@@ -75,9 +87,9 @@ export const useCreateEventMutation = (
         updatedAt: new Date(),
       } as Event;
 
-      // Optimistically add the event to all getMyEvents queries
+      // Optimistically add the event to the athlete's getMyEvents queries
       queryClient.setQueriesData<Event[]>(
-        { queryKey: [eventKeys.getMyEvents] },
+        eventsOfAthlete(variables.athleteId),
         (old) => {
           if (!old) return [optimisticEvent];
           return [...old, optimisticEvent];
@@ -101,7 +113,7 @@ export const useCreateEventMutation = (
 
       // First, update the cache with the real event
       queryClient.setQueriesData<Event[]>(
-        { queryKey: [eventKeys.getMyEvents] },
+        eventsOfAthlete(data.athleteId),
         (old) => {
           if (!old) return [data];
           // Remove the temporary event if it exists, then add the real one

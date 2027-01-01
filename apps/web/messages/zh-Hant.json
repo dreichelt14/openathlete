@@ -3618,6 +3618,7 @@
   "side_by_side_planned": "已規劃 {duration}",
   "side_by_side_add": "為 {athlete} 規劃：{date}",
   "side_by_side_copied": "已將「{session}」複製給 {athlete}",
+  "side_by_side_unavailable": "{athlete} 當天無法訓練：{period}",
   "side_by_side_need_two": "至少需要兩位運動員才能並排規劃。",
   "staff_report_week": "{from} 至 {to} 該週",
   "staff_report_as_of": "{date} 的狀態",
